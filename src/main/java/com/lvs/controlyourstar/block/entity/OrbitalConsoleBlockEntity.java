@@ -1,0 +1,499 @@
+package com.lvs.controlyourstar.block.entity;
+
+import com.lvs.controlyourstar.bridge.TssSounds;
+import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
+import com.lvs.controlyourstar.bridge.TssBridge;
+import com.lvs.controlyourstar.config.ModConfig;
+import com.lvs.controlyourstar.data.SavedWaypoint;
+import com.lvs.controlyourstar.data.StrikeLogEntry;
+import com.lvs.controlyourstar.item.CoordinateCardItem;
+import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
+import com.lvs.controlyourstar.network.ModNetwork;
+import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
+import com.lvs.controlyourstar.registry.ModRegistry;
+import cyou.rimuru.rimulib.mc1201.api.SkillApi;
+import cyou.rimuru.rimulib.mc1201.skill.Power;
+import cyou.rimuru.rimulib.mc1201.skill.Skill;
+import cyou.rimuru.rimulib.mc1201.skill.Tuning;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.items.ItemStackHandler;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvider {
+    public static final int MAX_WAYPOINTS = 32;
+    public static final int MAX_LOGS = 10;
+
+    private final ItemStackHandler remoteInventory = new ItemStackHandler(1) {
+        @Override
+        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
+            return TssBridge.isStellarRemote(stack);
+        }
+
+        @Override
+        public int getSlotLimit(int slot) {
+            return 1;
+        }
+
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+            syncBlockState();
+            syncToClients();
+        }
+    };
+
+    private int targetX;
+    private int targetY = 64;
+    private int targetZ;
+    private boolean autoSurfaceY = true;
+    private boolean initializedCoords = false;
+
+    private int selectedSkillIndex = 0;
+    private float power = 1.0f;
+    private float damage = 100.0f;
+    private float speed = 1.0f;
+    private float width = 1.0f;
+    private int color = 0xFF4FC3F7;
+    private boolean filmsForAll = false;
+    private boolean armed = false;
+    private boolean breakBlocks = true;
+    private boolean eraseAll = false;
+
+    private final List<SavedWaypoint> waypoints = new ArrayList<>();
+    private final List<StrikeLogEntry> logs = new ArrayList<>();
+
+    public OrbitalConsoleBlockEntity(BlockPos pos, BlockState state) {
+        super(ModRegistry.ORBITAL_CONSOLE_BE.get(), pos, state);
+        this.targetX = pos.getX() + 128;
+        this.targetY = pos.getY();
+        this.targetZ = pos.getZ();
+        initDefaultSkillTuning();
+    }
+
+    public static float sanitizePower(float loaded, float min, float max, float initial) {
+        if (Float.isNaN(loaded) || Float.isInfinite(loaded) || loaded < min - 1.0e-3f || loaded > max + 1.0e-3f) {
+            return initial;
+        }
+        return loaded;
+    }
+
+    private void initDefaultSkillTuning() {
+        List<Skill> skills = TssBridge.getSkills();
+        if (!skills.isEmpty()) {
+            Skill first = skills.get(0);
+            Tuning initial = SkillApi.tuning(first);
+            this.selectedSkillIndex = SkillApi.index(first);
+            this.power = initial.power();
+            this.damage = initial.damage();
+            this.speed = initial.speed();
+            this.width = initial.width();
+            this.color = first.color();
+        }
+    }
+
+    private boolean sanitizeSkillTuning() {
+        Skill skill = SkillApi.byIndex(TssBridge.TSS_NAMESPACE, this.selectedSkillIndex);
+        if (skill == null) {
+            List<Skill> skills = TssBridge.getSkills();
+            if (skills.isEmpty()) {
+                return false;
+            }
+            skill = skills.get(0);
+            this.selectedSkillIndex = SkillApi.index(skill);
+        }
+        Tuning initial = SkillApi.tuning(skill);
+        Power powerSpec = Tuning.power(skill);
+        Power speedSpec = Tuning.speed(skill);
+        boolean changed = false;
+
+        if (powerSpec != null) {
+            float sanitizedPower = sanitizePower(this.power, powerSpec.min(), powerSpec.max(), initial.power());
+            if (Math.abs(sanitizedPower - this.power) > 1.0e-4f) {
+                this.power = sanitizedPower;
+                changed = true;
+            }
+        }
+        if (speedSpec != null) {
+            float sanitizedSpeed = sanitizePower(this.speed, speedSpec.min(), speedSpec.max(), initial.speed());
+            if (Math.abs(sanitizedSpeed - this.speed) > 1.0e-4f) {
+                this.speed = sanitizedSpeed;
+                changed = true;
+            }
+        }
+        if ((this.color & 0x00FFFFFF) == 0 && (skill.color() & 0x00FFFFFF) != 0) {
+            this.color = skill.color();
+            changed = true;
+        }
+        return changed;
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide) {
+            boolean dirty = false;
+            if (!initializedCoords) {
+                this.targetX = worldPosition.getX() + 128;
+                this.targetY = worldPosition.getY();
+                this.targetZ = worldPosition.getZ();
+                this.initializedCoords = true;
+                dirty = true;
+            }
+            if (sanitizeSkillTuning()) {
+                dirty = true;
+            }
+            if (dirty) {
+                setChanged();
+                syncToClients();
+            }
+        }
+    }
+
+    @Override
+    public AABB getRenderBoundingBox() {
+        return new AABB(worldPosition).inflate(2.2, 2.2, 2.2);
+    }
+
+    public ItemStackHandler getRemoteInventory() {
+        return remoteInventory;
+    }
+
+    public boolean hasRemoteInSlot() {
+        return TssBridge.isStellarRemote(remoteInventory.getStackInSlot(0));
+    }
+
+    public boolean canOperate(Player player) {
+        return !ModConfig.REQUIRE_REMOTE_IN_SLOT.get() || hasRemoteInSlot();
+    }
+
+    public int getTargetX() {
+        return targetX;
+    }
+
+    public int getTargetY() {
+        return targetY;
+    }
+
+    public int getTargetZ() {
+        return targetZ;
+    }
+
+    public boolean isAutoSurfaceY() {
+        return autoSurfaceY;
+    }
+
+    public int getSelectedSkillIndex() {
+        return selectedSkillIndex;
+    }
+
+    public float getPower() {
+        return power;
+    }
+
+    public float getDamage() {
+        return damage;
+    }
+
+    public float getSpeed() {
+        return speed;
+    }
+
+    public float getWidth() {
+        return width;
+    }
+
+    public int getColor() {
+        return color;
+    }
+
+    public boolean isFilmsForAll() {
+        return filmsForAll;
+    }
+
+    public boolean isArmed() {
+        return armed;
+    }
+
+    public boolean isBreakBlocks() {
+        return breakBlocks;
+    }
+
+    public boolean isEraseAll() {
+        return eraseAll;
+    }
+
+    public List<SavedWaypoint> getWaypoints() {
+        return Collections.unmodifiableList(waypoints);
+    }
+
+    public List<StrikeLogEntry> getLogs() {
+        return Collections.unmodifiableList(logs);
+    }
+
+    public void loadClientMirrorLists(List<SavedWaypoint> newWaypoints, List<StrikeLogEntry> newLogs) {
+        this.waypoints.clear();
+        this.waypoints.addAll(newWaypoints);
+        this.logs.clear();
+        this.logs.addAll(newLogs);
+    }
+
+    private int clampBuildY(int y) {
+        int minY = level != null ? level.getMinBuildHeight() : -64;
+        int maxY = level != null ? (level.getMaxBuildHeight() - 1) : 320;
+        return Math.max(minY, Math.min(maxY, y));
+    }
+
+    public void updateState(
+            int targetX,
+            int targetY,
+            int targetZ,
+            boolean autoSurfaceY,
+            int selectedSkillIndex,
+            float power,
+            float damage,
+            float speed,
+            float width,
+            int color,
+            boolean filmsForAll,
+            boolean armed,
+            boolean breakBlocks,
+            boolean eraseAll
+    ) {
+        this.targetX = targetX;
+        this.targetY = clampBuildY(targetY);
+        this.targetZ = targetZ;
+        this.autoSurfaceY = autoSurfaceY;
+        this.selectedSkillIndex = selectedSkillIndex;
+        this.power = power;
+        this.damage = damage;
+        this.speed = speed;
+        this.width = width;
+        this.color = color;
+        this.filmsForAll = filmsForAll;
+        this.armed = armed;
+        this.breakBlocks = breakBlocks;
+        this.eraseAll = eraseAll;
+        this.initializedCoords = true;
+        setChanged();
+        syncBlockState();
+        syncToClients();
+    }
+
+    public void setTargetCoords(int x, int y, int z, boolean autoY) {
+        this.targetX = x;
+        this.targetY = clampBuildY(y);
+        this.targetZ = z;
+        this.autoSurfaceY = autoY;
+        this.initializedCoords = true;
+        setChanged();
+        syncToClients();
+    }
+
+    public boolean addWaypoint(SavedWaypoint wp) {
+        if (wp == null) {
+            return false;
+        }
+        for (int i = 0; i < waypoints.size(); i++) {
+            if (waypoints.get(i).name().equalsIgnoreCase(wp.name())) {
+                waypoints.set(i, wp);
+                setChanged();
+                syncToClients();
+                return true;
+            }
+        }
+        if (waypoints.size() >= MAX_WAYPOINTS) {
+            waypoints.remove(0);
+        }
+        waypoints.add(wp);
+        setChanged();
+        syncToClients();
+        return true;
+    }
+
+    public boolean removeWaypoint(String name) {
+        boolean removed = waypoints.removeIf(w -> w.name().equalsIgnoreCase(name));
+        if (removed) {
+            setChanged();
+            syncToClients();
+        }
+        return removed;
+    }
+
+    public void addStrikeLog(String skillTitle, int x, int y, int z, String operatorName) {
+        long time = level != null ? level.getGameTime() : 0L;
+        logs.add(0, new StrikeLogEntry(skillTitle, x, y, z, operatorName, time));
+        while (logs.size() > MAX_LOGS) {
+            logs.remove(logs.size() - 1);
+        }
+        setChanged();
+        syncToClients();
+    }
+
+    public boolean importFromCoordinateCard(ItemStack card, Player player) {
+        SavedWaypoint wp = CoordinateCardItem.readWaypoint(card);
+        if (wp == null || level == null) {
+            return false;
+        }
+        String currentDim = level.dimension().location().toString();
+        if (!wp.dimension().equals(currentDim)) {
+            player.displayClientMessage(Component.translatable("message.control_your_star.wrong_dimension", wp.dimension()), true);
+            return false;
+        }
+        addWaypoint(wp);
+        setTargetCoords(wp.x(), wp.y(), wp.z(), wp.autoY());
+        TssSounds.playWorld(level, worldPosition, TssSounds.confirm(), SoundSource.BLOCKS, 0.85f, 1.0f);
+        player.displayClientMessage(Component.translatable("message.control_your_star.card_loaded", wp.name(), wp.x(), wp.y(), wp.z()), true);
+        return true;
+    }
+
+    private void syncBlockState() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        BlockState state = getBlockState();
+        if (!(state.getBlock() instanceof OrbitalConsoleBlock)) {
+            return;
+        }
+        boolean linked = hasRemoteInSlot();
+        if (state.getValue(OrbitalConsoleBlock.LINKED) != linked || state.getValue(OrbitalConsoleBlock.ARMED) != armed) {
+            level.setBlock(worldPosition, state
+                    .setValue(OrbitalConsoleBlock.LINKED, linked)
+                    .setValue(OrbitalConsoleBlock.ARMED, armed), Block.UPDATE_ALL);
+        }
+    }
+
+    public void syncToClients() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        tag.put("RemoteSlot", remoteInventory.serializeNBT());
+        tag.putInt("TargetX", targetX);
+        tag.putInt("TargetY", targetY);
+        tag.putInt("TargetZ", targetZ);
+        tag.putBoolean("AutoY", autoSurfaceY);
+        tag.putBoolean("InitCoords", initializedCoords);
+        tag.putInt("SkillIdx", selectedSkillIndex);
+        tag.putFloat("Power", power);
+        tag.putFloat("Damage", damage);
+        tag.putFloat("Speed", speed);
+        tag.putFloat("Width", width);
+        tag.putInt("Color", color);
+        tag.putBoolean("FilmsForAll", filmsForAll);
+        tag.putBoolean("Armed", armed);
+        tag.putBoolean("BreakBlocks", breakBlocks);
+        tag.putBoolean("EraseAll", eraseAll);
+
+        ListTag wpList = new ListTag();
+        for (SavedWaypoint wp : waypoints) {
+            wpList.add(wp.toNbt());
+        }
+        tag.put("Waypoints", wpList);
+
+        ListTag logList = new ListTag();
+        for (StrikeLogEntry log : logs) {
+            logList.add(log.toNbt());
+        }
+        tag.put("Logs", logList);
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        if (tag.contains("RemoteSlot")) {
+            remoteInventory.deserializeNBT(tag.getCompound("RemoteSlot"));
+        }
+        if (tag.contains("TargetX")) {
+            targetX = tag.getInt("TargetX");
+            targetY = tag.getInt("TargetY");
+            targetZ = tag.getInt("TargetZ");
+            autoSurfaceY = !tag.contains("AutoY") || tag.getBoolean("AutoY");
+            initializedCoords = tag.getBoolean("InitCoords");
+        }
+        if (tag.contains("SkillIdx")) {
+            selectedSkillIndex = tag.getInt("SkillIdx");
+            power = tag.getFloat("Power");
+            damage = tag.getFloat("Damage");
+            speed = tag.getFloat("Speed");
+            width = tag.getFloat("Width");
+            color = tag.getInt("Color");
+            filmsForAll = tag.getBoolean("FilmsForAll");
+            armed = tag.getBoolean("Armed");
+            breakBlocks = !tag.contains("BreakBlocks") || tag.getBoolean("BreakBlocks");
+            eraseAll = tag.getBoolean("EraseAll");
+            sanitizeSkillTuning();
+        } else {
+            initDefaultSkillTuning();
+        }
+        waypoints.clear();
+        if (tag.contains("Waypoints", Tag.TAG_LIST)) {
+            ListTag wpList = tag.getList("Waypoints", Tag.TAG_COMPOUND);
+            for (int i = 0; i < wpList.size(); i++) {
+                waypoints.add(SavedWaypoint.fromNbt(wpList.getCompound(i)));
+            }
+        }
+        logs.clear();
+        if (tag.contains("Logs", Tag.TAG_LIST)) {
+            ListTag logList = tag.getList("Logs", Tag.TAG_COMPOUND);
+            for (int i = 0; i < logList.size(); i++) {
+                logs.add(StrikeLogEntry.fromNbt(logList.getCompound(i)));
+            }
+        }
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Override
+    public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable("block.control_your_star.orbital_console");
+    }
+
+    @Override
+    public @Nullable AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+        if (player instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
+            serverPlayer.getServer().execute(() -> {
+                if (!serverPlayer.isRemoved() && serverPlayer.containerMenu instanceof OrbitalConsoleMenu) {
+                    ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(this, serverPlayer));
+                }
+            });
+        }
+        return new OrbitalConsoleMenu(containerId, playerInventory, this);
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "parent": "control_your_star:block/orbital_console",
+  "textures": {
+    "top": "control_your_star:block/orbital_console_top_armed",
+    "accent": "control_your_star:block/orbital_console_accent_armed",
+    "server_blade": "control_your_star:block/orbital_console_server_blade_armed",
+    "rear_radar": "control_your_star:block/orbital_console_rear_radar_armed",
+    "flank_louver": "control_your_star:block/orbital_console_flank_louver_armed",
+    "alarm_matrix": "control_your_star:block/orbital_console_alarm_matrix_armed",
+    "sub_screen": "control_your_star:block/orbital_console_sub_screen_armed"
+  }
+}

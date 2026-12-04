@@ -1,0 +1,23 @@
+{
+  "variants": {
+    "facing=north,linked=false,armed=false": { "model": "control_your_star:block/orbital_console" },
+    "facing=east,linked=false,armed=false":  { "model": "control_your_star:block/orbital_console", "y": 90 },
+    "facing=south,linked=false,armed=false": { "model": "control_your_star:block/orbital_console", "y": 180 },
+    "facing=west,linked=false,armed=false":  { "model": "control_your_star:block/orbital_console", "y": 270 },
+
+    "facing=north,linked=true,armed=false":  { "model": "control_your_star:block/orbital_console_linked" },
+    "facing=east,linked=true,armed=false":   { "model": "control_your_star:block/orbital_console_linked", "y": 90 },
+    "facing=south,linked=true,armed=false":  { "model": "control_your_star:block/orbital_console_linked", "y": 180 },
+    "facing=west,linked=true,armed=false":   { "model": "control_your_star:block/orbital_console_linked", "y": 270 },
+
+    "facing=north,linked=false,armed=true":  { "model": "control_your_star:block/orbital_console_armed" },
+    "facing=east,linked=false,armed=true":   { "model": "control_your_star:block/orbital_console_armed", "y": 90 },
+    "facing=south,linked=false,armed=true":  { "model": "control_your_star:block/orbital_console_armed", "y": 180 },
+    "facing=west,linked=false,armed=true":   { "model": "control_your_star:block/orbital_console_armed", "y": 270 },
+
+    "facing=north,linked=true,armed=true":   { "model": "control_your_star:block/orbital_console_armed" },
+    "facing=east,linked=true,armed=true":    { "model": "control_your_star:block/orbital_console_armed", "y": 90 },
+    "facing=south,linked=true,armed=true":   { "model": "control_your_star:block/orbital_console_armed", "y": 180 },
+    "facing=west,linked=true,armed=true":    { "model": "control_your_star:block/orbital_console_armed", "y": 270 }
+  }
+}

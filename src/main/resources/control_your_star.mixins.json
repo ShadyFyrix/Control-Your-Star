@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.lvs.controlyourstar.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "control_your_star.refmap.json",
+  "mixins": [
+    "StrikeTargetMixin",
+    "RemoteHoldMixin",
+    "CarvingMixin",
+    "ChunkMapMixin",
+    "TrackedEntityMixin",
+    "TssBroadcastMixin"
+  ],
+  "client": [
+    "client.OrbitalCameraMixin",
+    "client.LocalPlayerSatMixin",
+    "client.OrbitalLevelRendererMixin",
+    "client.LevelRendererPipMixin",
+    "client.RimulibCutsceneDirectorMixin",
+    "client.RimulibCutsceneMixin",
+    "client.CastPosePreMixin",
+    "client.CastPosePostMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

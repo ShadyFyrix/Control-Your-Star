@@ -1,0 +1,835 @@
+package com.lvs.controlyourstar.client.cutscene;
+
+import com.lvs.controlyourstar.bridge.TssSounds;
+import com.lvs.controlyourstar.ControlYourStar;
+import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
+import com.lvs.controlyourstar.client.ClientRimulibIntegration;
+import com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen;
+import com.lvs.controlyourstar.client.render.ConsoleHubLayout;
+import com.lvs.controlyourstar.client.render.ConsoleHubLayout.ConsoleBasis;
+import com.lvs.controlyourstar.client.render.ConsoleHubLayout.PanelPlane;
+import com.lvs.controlyourstar.client.render.SupercomputerAnimState;
+import com.lvs.controlyourstar.compat.cinematic.CinematicCompat;
+import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
+import com.lvs.controlyourstar.network.C2SLaunchCutscenePacket;
+import com.lvs.controlyourstar.network.C2SOpenConsolePacket;
+import com.lvs.controlyourstar.network.C2SRequestLive3DPacket;
+import com.lvs.controlyourstar.network.ModNetwork;
+import com.lvs.controlyourstar.network.S2CLaunchCutscenePacket;
+import com.lvs.controlyourstar.registry.ModRegistry;
+import cyou.rimuru.rimulib.mc1201.client.ClientHooks;
+import cyou.rimuru.rimulib.mc1201.client.api.FilmApi;
+import cyou.rimuru.rimulib.mc1201.client.api.FxApi;
+import cyou.rimuru.rimulib.mc1201.client.cinematic.CameraPose;
+import cyou.rimuru.rimulib.mc1201.client.cinematic.Cutscene;
+import cyou.rimuru.rimulib.mc1201.client.cinematic.CutsceneDirector;
+import cyou.rimuru.rimulib.mc1201.client.cinematic.Shot;
+import cyou.rimuru.rimulib.mc1201.client.cinematic.Subject;
+import cyou.rimuru.rimulib.mc1201.client.render.ScreenFx;
+import cyou.rimuru.rimulib.mc1201.math.Recolor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+import java.lang.ref.WeakReference;
+import java.util.List;
+
+/**
+ * Client-side 3-phase orbital strike cutscene player powered by Rimulib FilmApi/CutsceneDirector:
+ * 1. PRESS: First-person hand slams the 3D crimson mushroom button right on the desk (or tight close-up)
+ * 2. STRIKE_LIVE: Forces Rimulib cutscenes active so The Shooting Star plays its authentic orbital cutscene
+ * 3. AFTERMATH: Smoothly pulls out from Target POV through the 3D Console's monitor back into player POV
+ */
+public final class ClientLaunchCutscene {
+    public enum Phase {
+        IDLE,
+        PRESS,
+        STRIKE_LIVE,
+        AFTERMATH
+    }
+
+    private static final int AFTERMATH_PULLBACK_TICKS = 16;
+    public static final float PRESS_SHOT1_END_TICK = 12.0f;
+    private static final float PRESS_IMPACT_START_TICK = 14.0f;
+    private static final float PRESS_IMPACT_END_TICK = 18.0f;
+
+    private static volatile Phase phase = Phase.IDLE;
+    private static BlockPos consolePos = BlockPos.ZERO;
+    private static int targetX;
+    private static int targetY = 64;
+    private static int targetZ;
+    private static String skillTitle = "Orbital Strike";
+    private static int accentColor = 0x38BDF8;
+    private static boolean startedFromDesk = false;
+
+    private static int phaseTicks = 0;
+    private static int estStrikeTicks = 120;
+    private static boolean aftermathQueued = false;
+    private static boolean sawTssCutscene = false;
+    private static int tssCutsceneEndedTicks = 0;
+    private static boolean lastStreamTarget = false;
+    private static int exitGraceTicks = 0;
+    private static Cutscene activeOurCutscene = null;
+    private static boolean hooksRegistered = false;
+
+    private static boolean hasSavedDirectorSettings = false;
+    private static boolean savedDirectorEnabled = true;
+    private static boolean savedDirectorAutomatic = true;
+
+    private static long suppressCastPoseUntilMs = 0L;
+    private static volatile long suppressExternalCutscenesUntilMs = 0L;
+    private static WeakReference<Cutscene> trimmedCutsceneRef = new WeakReference<>(null);
+    private static int trimmedMinShotIdx = 0;
+
+    private static boolean hasArmSnapshot = false;
+    private static float savedRightX, savedRightY, savedRightZ;
+    private static float savedLeftX, savedLeftY, savedLeftZ;
+
+    private ClientLaunchCutscene() {
+    }
+
+    public static boolean isPressTimedOut(int currentPhaseTicks) {
+        return LaunchCutsceneManager.isClientPressTimedOut(currentPhaseTicks);
+    }
+
+    public static boolean isStrikeLiveTimedOut(int currentPhaseTicks, int estimatedTicks) {
+        return LaunchCutsceneManager.isClientStrikeLiveTimedOut(currentPhaseTicks, estimatedTicks);
+    }
+
+    private static void closeContainerScreenCleanly(Minecraft mc) {
+        if (mc == null || mc.screen == null) {
+            return;
+        }
+        if (mc.screen instanceof AbstractContainerScreen<?> && mc.player != null) {
+            mc.player.closeContainer();
+        } else {
+            mc.setScreen(null);
+        }
+    }
+
+    public static void registerHooks() {
+        hooksRegistered = true;
+    }
+
+    public static void applyFxFrame(FxApi.Frame frame) {
+        ScreenFx fx = frame.screen();
+        if (phase == Phase.PRESS) {
+            float press = getButtonPressProgress(consolePos, frame.partial());
+            if (press > 0.05f) {
+                fx.shake = Math.max(fx.shake, 0.28f * press);
+                fx.zoomBlur = Math.max(fx.zoomBlur, 0.12f * press);
+                fx.bloom = Math.max(fx.bloom, 0.16f * press);
+                fx.aberration = Math.max(fx.aberration, 0.06f * press);
+            }
+            if (phaseTicks == 17) {
+                Recolor tint = Recolor.of(0xFF38BDF8, accentColor);
+                fx.addImpact(0.45f, 1, 0.5f, 0.5f, tint.shader());
+            }
+        } else if (phase == Phase.AFTERMATH) {
+            float t = phaseTicks + frame.partial();
+            if (t >= 0.0f && t <= 14.0f) {
+                float u = t / 14.0f;
+                float bell = Mth.sin(u * Mth.PI);
+                fx.zoomBlur = Math.max(fx.zoomBlur, 0.16f * bell);
+                fx.aberration = Math.max(fx.aberration, 0.08f * bell);
+            }
+        }
+    }
+
+    public static boolean isActive() {
+        return phase != Phase.IDLE;
+    }
+
+    public static boolean isPressPhaseActive() {
+        return phase == Phase.PRESS;
+    }
+
+    public static boolean isCameraOverrideActive() {
+        return phase == Phase.STRIKE_LIVE || phase == Phase.AFTERMATH || (phase == Phase.PRESS && activeOurCutscene != null);
+    }
+
+    public static int getActiveAccentColor() {
+        return accentColor;
+    }
+
+    public static float getButtonPressProgress(BlockPos pos, float partialTick) {
+        if (phase != Phase.PRESS || pos == null || !pos.equals(consolePos)) {
+            return 0.0f;
+        }
+        float t = phaseTicks + partialTick;
+        if (t <= PRESS_IMPACT_START_TICK) {
+            return 0.0f;
+        }
+        if (t >= PRESS_IMPACT_END_TICK) {
+            return 1.0f;
+        }
+        return smoothStep((t - PRESS_IMPACT_START_TICK) / (PRESS_IMPACT_END_TICK - PRESS_IMPACT_START_TICK));
+    }
+
+    /**
+     * Returns -1f during Shot 1 (front of player lowering hand), and [0..1] during Shot 2
+     * (left-side close-up of the button as the player's hand descends and presses it).
+     */
+    public static float getPressShot2ArmProgress(BlockPos pos, float partialTick) {
+        if (phase != Phase.PRESS || pos == null || !pos.equals(consolePos)) {
+            return -1.0f;
+        }
+        float t = phaseTicks + partialTick;
+        if (t < PRESS_SHOT1_END_TICK) {
+            return -1.0f;
+        }
+        float shot2Len = Math.max(1.0f, LaunchCutsceneManager.PRESS_DURATION_TICKS - PRESS_SHOT1_END_TICK);
+        return Mth.clamp((t - PRESS_SHOT1_END_TICK) / shot2Len, 0.0f, 1.0f);
+    }
+
+    public static float getPressNormalizedProgress(BlockPos pos, float partialTick) {
+        if (phase != Phase.PRESS || pos == null || !pos.equals(consolePos)) {
+            return -1.0f;
+        }
+        return Mth.clamp((phaseTicks + partialTick) / (float) LaunchCutsceneManager.PRESS_DURATION_TICKS, 0.0f, 1.0f);
+    }
+
+    public static float getUplinkBeamIntensity(BlockPos pos, float partialTick) {
+        if (phase != Phase.PRESS || pos == null || !pos.equals(consolePos)) {
+            return 0.0f;
+        }
+        float t = phaseTicks + partialTick;
+        if (t < 16.5f || t > LaunchCutsceneManager.PRESS_DURATION_TICKS + 4.0f) {
+            return 0.0f;
+        }
+        if (t < 21.0f) {
+            float u = (t - 16.5f) / 4.5f;
+            return u * u;
+        }
+        return 0.85f + 0.15f * Mth.sin((t - 21.0f) * 0.9f);
+    }
+
+    public static boolean shouldFreezeLocalPlayer(LocalPlayer player) {
+        if (player == null || player != Minecraft.getInstance().player) {
+            return false;
+        }
+        if (phase != Phase.IDLE) {
+            return true;
+        }
+        return exitGraceTicks > 0 && !player.level().hasChunk(player.chunkPosition().x, player.chunkPosition().z);
+    }
+
+    public static void handleServerPacket(S2CLaunchCutscenePacket pkt) {
+        Minecraft mc = Minecraft.getInstance();
+        switch (pkt.phase()) {
+            case PRESS -> {
+                consolePos = pkt.consolePos();
+                targetX = pkt.targetX();
+                targetY = pkt.targetY();
+                targetZ = pkt.targetZ();
+                skillTitle = pkt.skillTitle();
+                accentColor = pkt.color() != 0 ? pkt.color() : 0x38BDF8;
+                startedFromDesk = pkt.fromDesk();
+                phase = Phase.PRESS;
+                phaseTicks = 0;
+                estStrikeTicks = 120;
+                aftermathQueued = false;
+                sawTssCutscene = false;
+                tssCutsceneEndedTicks = 0;
+                lastStreamTarget = false;
+                exitGraceTicks = 0;
+                suppressExternalCutscenesUntilMs = 0L;
+                suppressCastPoseUntilMs = System.currentTimeMillis() + 6500L;
+                trimmedCutsceneRef = new WeakReference<>(null);
+                trimmedMinShotIdx = 0;
+
+                // Ensure Rimulib CutsceneDirector is armed so TSS's cutscene ALWAYS plays on strike
+                if (!hasSavedDirectorSettings) {
+                    savedDirectorEnabled = CutsceneDirector.enabled();
+                    savedDirectorAutomatic = CutsceneDirector.automatic();
+                    hasSavedDirectorSettings = true;
+                }
+                CutsceneDirector.setEnabled(true);
+                CutsceneDirector.setAutomatic(true);
+
+                boolean isGravLaunch = skillTitle != null && skillTitle.toLowerCase(java.util.Locale.ROOT).contains("gravitia");
+                SupercomputerAnimState.setActiveLaunchIsGravitia(isGravLaunch);
+
+                // Always transition to the 3rd-person Hero Operator + Console Launch Cutscene showing the full player!
+                CinematicCompat.dropActiveScene();
+                closeContainerScreenCleanly(mc);
+                playNonDeskButtonCloseup(mc);
+            }
+            case STRIKE_LIVE -> {
+                if (phase == Phase.IDLE) {
+                    consolePos = pkt.consolePos();
+                }
+                targetX = pkt.targetX();
+                targetY = pkt.targetY();
+                targetZ = pkt.targetZ();
+                skillTitle = pkt.skillTitle();
+                accentColor = pkt.color() != 0 ? pkt.color() : 0x38BDF8;
+                startedFromDesk = pkt.fromDesk();
+                estStrikeTicks = Math.max(40, pkt.estTicks());
+
+                // Drop desk scene & only clear our intro cutscene so TSS's cutscene runs uninterrupted
+                CinematicCompat.dropActiveScene();
+                closeContainerScreenCleanly(mc);
+                if (activeOurCutscene != null) {
+                    CutsceneDirector.clear();
+                    activeOurCutscene = null;
+                }
+
+                phase = Phase.STRIKE_LIVE;
+                phaseTicks = 0;
+                sawTssCutscene = CutsceneDirector.active() || ClientHooks.staged();
+                tssCutsceneEndedTicks = 0;
+                lastStreamTarget = true;
+                suppressCastPoseUntilMs = System.currentTimeMillis() + 4500L;
+            }
+            case AFTERMATH -> {
+                if (phase == Phase.IDLE || phase == Phase.AFTERMATH) {
+                    return;
+                }
+                targetX = pkt.targetX();
+                targetY = pkt.targetY();
+                targetZ = pkt.targetZ();
+                skillTitle = pkt.skillTitle();
+                accentColor = pkt.color() != 0 ? pkt.color() : 0x38BDF8;
+                startedFromDesk = pkt.fromDesk();
+                aftermathQueued = true;
+            }
+            case END -> endLocalCutscene(false, false);
+        }
+    }
+
+    public static void clientTick() {
+        Minecraft mc = Minecraft.getInstance();
+        if (phase == Phase.IDLE) {
+            if (exitGraceTicks > 0) {
+                exitGraceTicks--;
+                if (mc.player != null && mc.level != null
+                        && mc.level.hasChunk(mc.player.chunkPosition().x, mc.player.chunkPosition().z)) {
+                    exitGraceTicks = 0;
+                }
+            }
+            return;
+        }
+
+        if (mc.level == null || mc.player == null) {
+            endLocalCutscene(false, false);
+            return;
+        }
+        if (mc.isPaused()) {
+            return;
+        }
+
+        phaseTicks++;
+
+        switch (phase) {
+            case PRESS -> {
+                facePlayerTowardConsole(mc);
+                spawnConsolePressParticles(mc);
+                if (isPressTimedOut(phaseTicks)) {
+                    ControlYourStar.LOGGER.warn("Client launch PRESS phase timed out after {} ticks for console {}; restoring control", phaseTicks, consolePos);
+                    BlockPos exitConsole = consolePos;
+                    endLocalCutscene(true, false);
+                    ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
+                }
+            }
+            case STRIKE_LIVE -> tickStrikeLive(mc);
+            case AFTERMATH -> {
+                if ((activeOurCutscene != null && activeOurCutscene.finished()) || phaseTicks >= AFTERMATH_PULLBACK_TICKS) {
+                    boolean returnToDesk = startedFromDesk && mc.player.distanceToSqr(
+                            consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) <= 64.0;
+                    BlockPos exitConsole = consolePos;
+                    endLocalCutscene(true, returnToDesk);
+                    ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    public static void skipOrExit() {
+        if (phase == Phase.IDLE) {
+            return;
+        }
+        BlockPos exitConsole = consolePos;
+        endLocalCutscene(true, false);
+        ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
+    }
+
+    private static void endLocalCutscene(boolean clearDirector, boolean reopenDesk) {
+        boolean wasActive = phase != Phase.IDLE;
+        BlockPos targetConsole = consolePos;
+        phase = Phase.IDLE;
+        phaseTicks = 0;
+        aftermathQueued = false;
+        sawTssCutscene = false;
+        tssCutsceneEndedTicks = 0;
+        activeOurCutscene = null;
+        trimmedCutsceneRef = new WeakReference<>(null);
+        trimmedMinShotIdx = 0;
+        hasArmSnapshot = false;
+        if (wasActive) {
+            suppressCastPoseUntilMs = System.currentTimeMillis() + 1500L;
+        }
+
+        if (clearDirector || CutsceneDirector.active()) {
+            CutsceneDirector.clear();
+        }
+        if (hasSavedDirectorSettings) {
+            CutsceneDirector.setEnabled(savedDirectorEnabled);
+            CutsceneDirector.setAutomatic(savedDirectorAutomatic);
+            hasSavedDirectorSettings = false;
+        }
+        if (wasActive) {
+            exitGraceTicks = 40;
+            if (reopenDesk) {
+                if (CinematicCompat.isLoaded()) {
+                    CinematicCompat.reopenDeskSceneInstant(targetConsole);
+                } else if (targetConsole != null) {
+                    ModNetwork.sendToServer(new C2SOpenConsolePacket(targetConsole));
+                }
+            } else {
+                CinematicCompat.dropActiveScene();
+            }
+        }
+    }
+
+    private static void tickStrikeLive(Minecraft mc) {
+        boolean tssPlaying = isExternalCutscenePlaying();
+        if (tssPlaying) {
+            sawTssCutscene = true;
+            tssCutsceneEndedTicks = 0;
+        } else if (sawTssCutscene) {
+            tssCutsceneEndedTicks++;
+        }
+
+        // Only play fallback watch camera if TSS didn't start a cutscene within 20 ticks
+        if (phaseTicks == 20 && !sawTssCutscene && !tssPlaying) {
+            playFallbackTargetObservation();
+        }
+
+        if (phaseTicks % 4 == 0) {
+            Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+            Vec3 consoleCenter = Vec3.atCenterOf(consolePos);
+            Vec3 targetCenter = new Vec3(targetX + 0.5, targetY, targetZ + 0.5);
+            double distConsoleSq = camPos.distanceToSqr(consoleCenter);
+            double distTargetSq = camPos.distanceToSqr(targetCenter);
+            boolean shouldStream = (distTargetSq < distConsoleSq) || (distConsoleSq > 64.0 * 64.0) || !tssPlaying;
+            if (shouldStream != lastStreamTarget || (shouldStream && phaseTicks % 12 == 0)) {
+                lastStreamTarget = shouldStream;
+                ModNetwork.sendToServer(C2SLaunchCutscenePacket.focus(
+                        consolePos, shouldStream, targetCenter.x, targetY + 42.0, targetCenter.z));
+            }
+        }
+
+        // Pull back immediately (~0.15s debounce) once TSS's own cutscene ends, without waiting on lingering entities
+        boolean clientDetectedTssFinished = sawTssCutscene && !tssPlaying && tssCutsceneEndedTicks >= 3;
+        int hardLimit = Math.max(180, estStrikeTicks + 80);
+        if (phaseTicks > hardLimit + 40) {
+            ControlYourStar.LOGGER.warn("Client launch STRIKE_LIVE exceeded hard limit ({} ticks) for console {}; exiting cutscene", phaseTicks, consolePos);
+            BlockPos exitConsole = consolePos;
+            endLocalCutscene(true, false);
+            ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
+            return;
+        }
+        if ((aftermathQueued && !tssPlaying) || clientDetectedTssFinished || isStrikeLiveTimedOut(phaseTicks, estStrikeTicks)) {
+            ModNetwork.sendToServer(C2SLaunchCutscenePacket.startAftermath(consolePos));
+            startAftermathCutscene(mc);
+        }
+    }
+
+    private static boolean isExternalCutscenePlaying() {
+        if (ClientHooks.staged() && !OrbitalConsoleScreen.isScreenOpen()) {
+            return true;
+        }
+        return CutsceneDirector.active() && activeOurCutscene == null;
+    }
+
+    /**
+     * Returns true when a shot camera position is a close-up near the player body
+     * (e.g. TSS's opening shot of the player raising the remote).
+     */
+    public static boolean isPlayerCloseupPose(Vec3 camPos, Vec3 playerFeet) {
+        return LaunchCutsceneManager.isPlayerCloseupPose(camPos, playerFeet);
+    }
+
+    public static void armSilentLaunchSuppression(long durationMs) {
+        suppressExternalCutscenesUntilMs = Math.max(
+                suppressExternalCutscenesUntilMs,
+                System.currentTimeMillis() + Math.max(0L, durationMs)
+        );
+        if (!ClientRimulibIntegration.isConsoleCutscenesEnabled() && CutsceneDirector.active()) {
+            CutsceneDirector.clear();
+        }
+    }
+
+    public static boolean shouldSuppressExternalCutscene(Cutscene cutscene) {
+        if (cutscene == null) {
+            return false;
+        }
+        return LaunchCutsceneManager.shouldSuppressExternalCutscene(
+                cutscene == activeOurCutscene,
+                ClientRimulibIntegration.isConsoleCutscenesEnabled(),
+                OrbitalConsoleScreen.isScreenOpen(),
+                System.currentTimeMillis() < suppressExternalCutscenesUntilMs
+        );
+    }
+
+    /**
+     * Called when Rimulib {@link CutsceneDirector#play(Cutscene)} starts an external cutscene.
+     * When launched from our Orbital Console, skip initial player-closeup shots so our desk button
+     * slam transitions smoothly straight to the orbital sky / impact camera shots.
+     */
+    public static void onExternalCutscenePlay(Cutscene cutscene) {
+        if (cutscene == null || phase == Phase.IDLE || cutscene == activeOurCutscene) {
+            return;
+        }
+        if (cutscene.shots == null || cutscene.shots.size() < 2 || cutscene.subject == null) {
+            return;
+        }
+        try {
+            Vec3 playerFeet = cutscene.subject.feet(0.0f);
+            int minIdx = 0;
+            for (int i = 0; i < cutscene.shots.size() - 1; i++) {
+                Shot shot = cutscene.shots.get(i);
+                var p0 = shot.path().pose(cutscene.subject, 0.0f, 0.25f);
+                var p1 = shot.path().pose(cutscene.subject, 0.0f, 0.75f);
+                if (isPlayerCloseupPose(p0.position(), playerFeet) || isPlayerCloseupPose(p1.position(), playerFeet)) {
+                    minIdx = i + 1;
+                } else {
+                    break;
+                }
+            }
+            if (minIdx > 0 && minIdx < cutscene.shots.size()) {
+                trimmedCutsceneRef = new WeakReference<>(cutscene);
+                trimmedMinShotIdx = minIdx;
+                cutscene.fadeIn = Math.min(cutscene.fadeIn, 2);
+                if (cutscene.clock == null) {
+                    cutscene.elapsed = Math.max(cutscene.elapsed, cutscene.shots.get(minIdx).start());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static int getMinShotIndex(Cutscene cutscene) {
+        if (cutscene != null && trimmedCutsceneRef.get() == cutscene) {
+            return trimmedMinShotIdx;
+        }
+        return 0;
+    }
+
+    public static boolean shouldSuppressLocalPlayerCastPose(LivingEntity entity) {
+        if (entity == null) {
+            return false;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || entity != mc.player) {
+            return false;
+        }
+        return phase != Phase.IDLE || System.currentTimeMillis() < suppressCastPoseUntilMs;
+    }
+
+    public static void snapshotArmPose(HumanoidModel<?> model, LivingEntity entity) {
+        if (shouldSuppressLocalPlayerCastPose(entity)) {
+            savedRightX = model.rightArm.xRot;
+            savedRightY = model.rightArm.yRot;
+            savedRightZ = model.rightArm.zRot;
+            savedLeftX = model.leftArm.xRot;
+            savedLeftY = model.leftArm.yRot;
+            savedLeftZ = model.leftArm.zRot;
+            hasArmSnapshot = true;
+        } else {
+            hasArmSnapshot = false;
+        }
+    }
+
+    public static void restoreArmPoseIfSuppressed(HumanoidModel<?> model, LivingEntity entity) {
+        if (hasArmSnapshot && shouldSuppressLocalPlayerCastPose(entity)) {
+            model.rightArm.xRot = savedRightX;
+            model.rightArm.yRot = savedRightY;
+            model.rightArm.zRot = savedRightZ;
+            model.leftArm.xRot = savedLeftX;
+            model.leftArm.yRot = savedLeftY;
+            model.leftArm.zRot = savedLeftZ;
+            hasArmSnapshot = false;
+        }
+        // Animate the real LocalPlayer:
+        // Shot 1 (0..12t): gradually lowers right hand downward in front of camera
+        // Shot 2 (12..26t): presses right hand decisively down onto the Launch/Gravitia button
+        if (phase == Phase.PRESS && entity != null) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && entity == mc.player) {
+                float t = phaseTicks + mc.getFrameTime();
+                float rightX;
+                float rightY;
+                float rightZ;
+                float headPitch;
+                if (t < PRESS_SHOT1_END_TICK) {
+                    float k = smoothStep(t / PRESS_SHOT1_END_TICK);
+                    rightX = Mth.lerp(k, -2.30f, -1.42f);
+                    rightY = Mth.lerp(k, -0.10f, -0.22f);
+                    rightZ = Mth.lerp(k, 0.24f, 0.08f);
+                    headPitch = Mth.lerp(k, 0.02f, 0.18f);
+                } else if (t < PRESS_IMPACT_END_TICK) {
+                    float k = smoothStep((t - PRESS_SHOT1_END_TICK) / (PRESS_IMPACT_END_TICK - PRESS_SHOT1_END_TICK));
+                    rightX = Mth.lerp(k, -1.42f, -1.02f);
+                    rightY = Mth.lerp(k, -0.22f, -0.28f);
+                    rightZ = Mth.lerp(k, 0.08f, 0.02f);
+                    headPitch = Mth.lerp(k, 0.18f, 0.26f);
+                } else {
+                    float recoil = Mth.sin(Mth.clamp((t - PRESS_IMPACT_END_TICK) / 8.0f, 0.0f, 1.0f) * Mth.PI) * 0.06f;
+                    rightX = -1.02f + recoil;
+                    rightY = -0.28f;
+                    rightZ = 0.02f;
+                    headPitch = 0.26f;
+                }
+                model.rightArm.xRot = rightX;
+                model.rightArm.yRot = rightY;
+                model.rightArm.zRot = rightZ;
+                model.leftArm.xRot = -0.68f;
+                model.leftArm.yRot = 0.22f;
+                model.leftArm.zRot = -0.06f;
+                model.head.xRot = headPitch;
+                model.hat.xRot = headPitch;
+            }
+        }
+    }
+
+    private static float smoothStep(float t) {
+        float c = Mth.clamp(t, 0.0f, 1.0f);
+        return c * c * (3.0f - 2.0f * c);
+    }
+
+    private static void facePlayerTowardConsole(Minecraft mc) {
+        if (mc == null || mc.player == null || consolePos == null || BlockPos.ZERO.equals(consolePos)) {
+            return;
+        }
+        HubBasisAnchor anchor = computeConsoleAnchor(mc, consolePos);
+        Vec3 p = mc.player.position();
+        Vec3 b = anchor.buttonPos;
+        double dx = b.x - p.x;
+        double dz = b.z - p.z;
+        if (dx * dx + dz * dz < 1.0e-4) {
+            return;
+        }
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        mc.player.setYRot(yaw);
+        mc.player.yRotO = yaw;
+        mc.player.yBodyRot = yaw;
+        mc.player.yBodyRotO = yaw;
+        mc.player.yHeadRot = yaw;
+        mc.player.yHeadRotO = yaw;
+    }
+
+    private static void playNonDeskButtonCloseup(Minecraft mc) {
+        HubBasisAnchor anchor = computeConsoleAnchor(mc, consolePos);
+        ConsoleBasis basis = anchor.hubBasis;
+        Vec3 buttonPos = anchor.buttonPos;
+        facePlayerTowardConsole(mc);
+
+        boolean playerNear = mc.player != null && mc.player.distanceToSqr(buttonPos) <= 49.0;
+        Vec3 playerFeet = playerNear ? mc.player.position() : basis.worldPoint(0.0, -1.25, 0.0);
+        Vec3 horizFromBtn = new Vec3(playerFeet.x - buttonPos.x, 0.0, playerFeet.z - buttonPos.z);
+        Vec3 dirFromBtn = horizFromBtn.lengthSqr() > 0.04 ? horizFromBtn.normalize() : basis.forwardVec().scale(-1.0);
+        Vec3 sideRight = dirFromBtn.cross(new Vec3(0.0, 1.0, 0.0));
+        sideRight = sideRight.lengthSqr() > 1.0e-4 ? sideRight.normalize() : basis.rightVec();
+
+        Subject consoleSubject = new Subject() {
+            @Override
+            public Vec3 feet(float partialTick) {
+                return playerFeet;
+            }
+
+            @Override
+            public Vec3 target() {
+                return buttonPos;
+            }
+
+            @Override
+            public Vec3 forward() {
+                return basis.forwardVec();
+            }
+        };
+
+        boolean isGrav = SupercomputerAnimState.isActiveLaunchGravitia();
+        double btnU = isGrav ? ConsoleHubLayout.GRAV_U : ConsoleHubLayout.LAUNCH_U;
+        double btnV = isGrav ? ConsoleHubLayout.GRAV_V : ConsoleHubLayout.LAUNCH_V;
+
+        // Shot 1 (0..12t): Higher, wider front shot in front of the player showing face, torso & right hand gradually lowering down!
+        Vec3 dirToConsole = dirFromBtn.scale(-1.0);
+        Vec3 playerFace = playerFeet.add(0.0, 1.54, 0.0);
+        Vec3 faceCamStart = playerFace.add(dirToConsole.scale(2.05)).add(sideRight.scale(0.24)).add(0.0, 0.36, 0.0);
+        Vec3 faceCamEnd = playerFace.add(dirToConsole.scale(1.80)).add(sideRight.scale(0.18)).add(0.0, 0.26, 0.0);
+        Vec3 faceTargetStart = playerFace.add(0.0, -0.04, 0.0);
+        Vec3 faceTargetEnd = playerFace.add(0.0, -0.14, 0.0);
+
+        Shot frontPlayerLowerHandShot = FilmApi.cut(0, 12, (subj, partialTick, eased) -> {
+            double k = Cutscene.easeInOut(eased);
+            float fov = Mth.lerp((float) k, 46.0f, 42.0f);
+            float roll = (float) Math.sin(k * Math.PI * 0.5) * -1.2f;
+            return new CameraPose(faceCamStart.lerp(faceCamEnd, k), faceTargetStart.lerp(faceTargetEnd, k), fov, roll);
+        });
+
+        // Shot 2 (12..26t): Hard cut to the LEFT side of the Launch/Gravitia button as the player's hand descends & presses it!
+        Vec3 leftSideCamStart = basis.worldPoint(btnU - 0.56, btnV - 0.24, ConsoleHubLayout.DECK_Y + 0.24);
+        Vec3 leftSideCamEnd = basis.worldPoint(btnU - 0.44, btnV - 0.16, ConsoleHubLayout.DECK_Y + 0.18);
+        Shot leftSideButtonPressShot = FilmApi.cut(12, 26, (subj, partialTick, eased) -> {
+            double k = Cutscene.easeInOut(eased);
+            float pressTick = 12.0f + eased * 14.0f;
+            float pressNorm = pressTick <= PRESS_IMPACT_START_TICK ? 0.0f
+                    : (pressTick >= PRESS_IMPACT_END_TICK ? 1.0f
+                    : smoothStep((pressTick - PRESS_IMPACT_START_TICK) / (PRESS_IMPACT_END_TICK - PRESS_IMPACT_START_TICK)));
+            double dip = pressNorm * 0.032;
+            Vec3 look = buttonPos.add(0.0, 0.025 - dip, 0.0);
+            float fov = Mth.lerp((float) k, 42.0f, 35.0f);
+            float roll = Mth.lerp((float) k, -2.2f, 0.0f);
+            return new CameraPose(leftSideCamStart.lerp(leftSideCamEnd, k), look, fov, roll);
+        });
+
+        CutsceneDirector.clear();
+        Cutscene intro = FilmApi.film(consoleSubject, "ORBITAL UPLINK", skillTitle, accentColor,
+                        List.of(frontPlayerLowerHandShot, leftSideButtonPressShot))
+                .always()
+                .priority(-10)
+                .hint(ClientRimulibIntegration.filmSkipHintLabel("Skip"));
+        activeOurCutscene = intro;
+        FilmApi.play(intro);
+    }
+
+    private static void playFallbackTargetObservation() {
+        Vec3 impact = new Vec3(targetX + 0.5, targetY, targetZ + 0.5);
+        Subject targetSubj = fixedTargetSubject(impact);
+
+        Shot watchShot = FilmApi.cut(0, 160, (subj, partialTick, eased) -> {
+            double k = eased;
+            double ang = -0.65 + k * 1.45;
+            double r = Mth.lerp((float) k, 58.0f, 40.0f);
+            double h = Mth.lerp((float) k, 44.0f, 27.0f);
+            Vec3 pos = impact.add(Math.cos(ang) * r, h, Math.sin(ang) * r);
+            float fov = Mth.lerp((float) k, 64.0f, 54.0f);
+            float roll = (float) Math.sin(k * Math.PI) * -2.2f;
+            return new CameraPose(pos, impact.add(0.0, 2.0, 0.0), fov, roll);
+        });
+
+        CutsceneDirector.clear();
+        Cutscene watch = FilmApi.film(targetSubj, "STRIKE TELEMETRY", skillTitle, accentColor, List.of(watchShot))
+                .always()
+                .priority(-10)
+                .hint(ClientRimulibIntegration.filmSkipHintLabel("Skip"));
+        activeOurCutscene = watch;
+        FilmApi.play(watch);
+    }
+
+    private static void startAftermathCutscene(Minecraft mc) {
+        phase = Phase.AFTERMATH;
+        phaseTicks = 0;
+        aftermathQueued = false;
+
+        Vec3 crater = new Vec3(targetX + 0.5, targetY, targetZ + 0.5);
+        HubBasisAnchor anchor = computeConsoleAnchor(mc, consolePos);
+        ConsoleBasis basis = anchor.hubBasis;
+        PanelPlane centerPlane = ConsoleHubLayout.centerPanel(basis);
+        Vec3 monitorCenter = centerPlane.center();
+        Vec3 insideMonitorCam = centerPlane.panelPoint(0.0, 0.0, 0.26);
+        Vec3 playerConsoleEye = ConsoleHubLayout.seatedEye(basis);
+        Vec3 seatedLook = ConsoleHubLayout.seatedLookTarget(basis);
+
+        ModNetwork.sendToServer(C2SLaunchCutscenePacket.focus(
+                consolePos, false, consolePos.getX() + 0.5, consolePos.getY() + 1.0, consolePos.getZ() + 0.5));
+        ModNetwork.sendToServer(new C2SRequestLive3DPacket(consolePos, targetX, targetZ));
+        CinematicCompat.preferLive3DOnNextOpen(consolePos);
+        SupercomputerAnimState.triggerPostLaunchCooldown(consolePos);
+
+        Subject craterSubj = fixedTargetSubject(crater);
+
+        Shot pullBackFromMonitor = FilmApi.cut(0, AFTERMATH_PULLBACK_TICKS, (subj, partialTick, eased) -> {
+            float smooth = Cutscene.easeInOut(eased);
+            Vec3 pos = insideMonitorCam.lerp(playerConsoleEye, smooth);
+            Vec3 look = monitorCenter.lerp(seatedLook, smooth);
+            float fov = Mth.lerp(smooth, 42.0f, (float) ConsoleHubLayout.SEATED_FOV_DEG);
+            return FilmApi.pose(pos, look, fov);
+        });
+
+        CutsceneDirector.clear();
+        Cutscene aftermath = FilmApi.film(craterSubj, "IMPACT CONFIRMED", skillTitle, accentColor,
+                        List.of(pullBackFromMonitor))
+                .always()
+                .hardCut()
+                .priority(-5)
+                .hint(ClientRimulibIntegration.filmSkipHintLabel("Console"));
+        aftermath.fadeIn = 2;
+        activeOurCutscene = aftermath;
+        FilmApi.play(aftermath);
+    }
+
+    private static Subject fixedTargetSubject(Vec3 target) {
+        return new Subject() {
+            @Override
+            public Vec3 feet(float partialTick) {
+                return target;
+            }
+
+            @Override
+            public Vec3 target() {
+                return target;
+            }
+
+            @Override
+            public Vec3 forward() {
+                return new Vec3(0.0, 0.0, 1.0);
+            }
+        };
+    }
+
+    private static void spawnConsolePressParticles(Minecraft mc) {
+        if (mc.level == null) {
+            return;
+        }
+        if (phaseTicks == 17) {
+            boolean isGrav = SupercomputerAnimState.isActiveLaunchGravitia();
+            SupercomputerAnimState.triggerLaunchShockwave(consolePos, isGrav);
+            TssSounds.playLocal(mc.level, consolePos.getX() + 0.5, consolePos.getY() + 1.0, consolePos.getZ() + 0.5, TssSounds.launchPress(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, isGrav ? 0.88f : 1.0f);
+        }
+        HubBasisAnchor anchor = computeConsoleAnchor(mc, consolePos);
+        if (phaseTicks >= 16 && phaseTicks <= 24) {
+            mc.level.addParticle(
+                    ParticleTypes.ELECTRIC_SPARK,
+                    anchor.buttonPos.x + (mc.level.random.nextDouble() - 0.5) * 0.14,
+                    anchor.buttonPos.y + 0.04,
+                    anchor.buttonPos.z + (mc.level.random.nextDouble() - 0.5) * 0.14,
+                    0.0, 0.06, 0.0
+            );
+        }
+    }
+
+    private record HubBasisAnchor(ConsoleBasis hubBasis, Vec3 buttonPos) {
+    }
+
+    private static HubBasisAnchor computeConsoleAnchor(Minecraft mc, BlockPos pos) {
+        Direction facing = Direction.NORTH;
+        if (mc.level != null) {
+            BlockState st = mc.level.getBlockState(pos);
+            if (st.hasProperty(OrbitalConsoleBlock.FACING)) {
+                facing = st.getValue(OrbitalConsoleBlock.FACING);
+            }
+        }
+        ConsoleBasis hubBasis = ConsoleHubLayout.computeBasis(pos, facing);
+        boolean isGrav = SupercomputerAnimState.isActiveLaunchGravitia();
+        Vec3 buttonPos = hubBasis.worldPoint(
+                isGrav ? ConsoleHubLayout.GRAV_U : ConsoleHubLayout.LAUNCH_U,
+                isGrav ? ConsoleHubLayout.GRAV_V : ConsoleHubLayout.LAUNCH_V,
+                ConsoleHubLayout.DECK_Y + 0.04
+        );
+        return new HubBasisAnchor(hubBasis, buttonPos);
+    }
+}
