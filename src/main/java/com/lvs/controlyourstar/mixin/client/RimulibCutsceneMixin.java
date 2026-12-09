@@ -1,10 +1,10 @@
 package com.lvs.controlyourstar.mixin.client;
 
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
-import cyou.rimuru.rimulib.client.cinematic.CameraPose;
-import cyou.rimuru.rimulib.client.cinematic.Cutscene;
-import cyou.rimuru.rimulib.client.cinematic.Shot;
-import cyou.rimuru.rimulib.client.cinematic.Subject;
+import cyou.rimuru.rimulib.mc1211.client.cinematic.CameraPose;
+import cyou.rimuru.rimulib.mc1211.client.cinematic.Cutscene;
+import cyou.rimuru.rimulib.mc1211.client.cinematic.Shot;
+import cyou.rimuru.rimulib.mc1211.client.cinematic.Subject;
 import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;

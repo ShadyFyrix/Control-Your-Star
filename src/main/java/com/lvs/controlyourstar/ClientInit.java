@@ -10,71 +10,127 @@ import com.lvs.controlyourstar.client.render.OrbitalConsoleRenderer;
 import com.lvs.controlyourstar.client.render.SupercomputerAnimState;
 import com.lvs.controlyourstar.client.render.WhiteSpaceHubPanels;
 import com.lvs.controlyourstar.compat.cinematic.CinematicCompat;
-import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.registry.ModRegistry;
-import cyou.rimuru.rimulib.client.api.MenuApi;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import cyou.rimuru.rimulib.mc1211.client.api.MenuApi;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.RenderPlayerEvent;
+import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.IEventBus;
 import org.lwjgl.glfw.GLFW;
 
-public final class ClientInit implements ClientModInitializer {
-    @Override
-    public void onInitializeClient() {
-        ModNetwork.registerClient();
-        BlockEntityRenderers.register(ModRegistry.ORBITAL_CONSOLE_BE.get(), OrbitalConsoleRenderer::new);
-        MenuScreens.register(ModRegistry.ORBITAL_CONSOLE_MENU.get(), OrbitalConsoleScreen::new);
+public final class ClientInit {
+    private ClientInit() {}
 
+    public static void registerModEvents(IEventBus modBus) {
+        modBus.addListener(ClientInit::onRegisterRenderers);
         ClientRimulibIntegration.initEarlyClient();
+
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onClientTick);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderTick);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderHand);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderPlayerPre);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ClientInit::onComputeFov);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onMovementInput);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderLevelStage);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onKeyInput);
+    }
+
+    private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(ModRegistry.ORBITAL_CONSOLE_BE.get(), OrbitalConsoleRenderer::new);
+    }
+
+    public static void registerScreens() {
+        MenuScreens.register(ModRegistry.ORBITAL_CONSOLE_MENU.get(), OrbitalConsoleScreen::new);
         ClientLaunchCutscene.registerHooks();
         ClientRimulibIntegration.initClientSetup();
-        CinematicCompat.registerClient();
+    }
 
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+    private static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
             ClientSatelliteCamera.clientTick();
             ClientLaunchCutscene.clientTick();
             SupercomputerAnimState.clientTick();
-        });
+        }
+    }
 
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+    private static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            float pt = event.getTimer().getGameTimeDeltaPartialTick(true);
+            Console3DFeedRenderer.onRenderTickStart(pt);
+            LiveTacticalMapRenderer.onRenderTickStart(pt);
+            WhiteSpaceHubPanels.onRenderTickStart(pt);
+        }
+    }
+
+    private static void onRenderHand(RenderHandEvent event) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+            event.setCanceled(true);
+        }
+    }
+
+    private static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && event.getEntity() == mc.player
+                && (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive())) {
+            event.setCanceled(true);
+        }
+    }
+
+    private static void onComputeFov(ViewportEvent.ComputeFov event) {
+        if (ClientSatelliteCamera.isActive()) {
+            double fov = event.getFOV() / Math.max(0.55f, ClientSatelliteCamera.getZoom());
+            event.setFOV(Math.max(22.0, Math.min(92.0, fov)));
+        }
+    }
+
+    private static void onMovementInput(MovementInputUpdateEvent event) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+            var input = event.getInput();
+            input.forwardImpulse = 0.0f;
+            input.leftImpulse = 0.0f;
+            input.jumping = false;
+            input.shiftKeyDown = false;
+        }
+    }
+
+    private static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_WEATHER) {
             if (ClientSatelliteCamera.isActive()) {
                 ClientSatelliteCamera.updateRenderMatrices(
-                        context.camera(),
-                        context.matrixStack().last().pose(),
-                        context.projectionMatrix()
+                        event.getCamera(),
+                        event.getPoseStack(),
+                        event.getProjectionMatrix()
                 );
             } else if (OrbitalConsoleScreen.isScreenOpen()) {
                 OrbitalConsoleScreen.updateRenderMatrices(
-                        context.camera(),
-                        context.matrixStack().last().pose(),
-                        context.projectionMatrix()
+                        event.getCamera(),
+                        event.getPoseStack(),
+                        event.getProjectionMatrix()
                 );
             }
-        });
-    }
-
-    public static void onRenderTickStart(float partialTick) {
-        Console3DFeedRenderer.onRenderTickStart(partialTick);
-        LiveTacticalMapRenderer.onRenderTickStart(partialTick);
-        WhiteSpaceHubPanels.onRenderTickStart(partialTick);
-    }
-
-    public static void onKeyPress(int key, int action) {
-        if (action != GLFW.GLFW_PRESS || Minecraft.getInstance().screen != null) {
-            return;
         }
+    }
+
+    private static void onKeyInput(InputEvent.Key event) {
+        if (event.getAction() != GLFW.GLFW_PRESS || Minecraft.getInstance().screen != null) return;
         if (ClientLaunchCutscene.isActive()) {
             KeyMapping filmKey = MenuApi.filmKey();
-            boolean isSkipKey = key == GLFW.GLFW_KEY_ESCAPE
-                    || (filmKey != null && filmKey.matches(key, 0));
+            boolean isSkipKey = event.getKey() == GLFW.GLFW_KEY_ESCAPE
+                    || (filmKey != null && filmKey.getKey().getValue() == event.getKey());
             if (isSkipKey) {
                 ClientLaunchCutscene.skipOrExit();
             }
-        } else if (key == GLFW.GLFW_KEY_ESCAPE && CinematicCompat.isOurConsoleSceneActive()) {
+        } else if (event.getKey() == GLFW.GLFW_KEY_ESCAPE && CinematicCompat.isOurConsoleSceneActive()) {
             CinematicCompat.dropActiveScene();
         }
     }

@@ -5,14 +5,8 @@ import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.item.CoordinateCardItem;
 import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
-import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -23,80 +17,69 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
-
-import java.util.function.Supplier;
+import net.minecraftforge.common.extensions.IForgeMenuType;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
 
 public final class ModRegistry {
-    public static final class Holder<T> implements Supplier<T> {
-        private T value;
-        @Override
-        public T get() { return value; }
-        void set(T v) { this.value = v; }
-    }
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ControlYourStar.MOD_ID);
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ControlYourStar.MOD_ID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ControlYourStar.MOD_ID);
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, ControlYourStar.MOD_ID);
+    public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ControlYourStar.MOD_ID);
 
-    public static final Holder<Block> ORBITAL_CONSOLE_BLOCK = new Holder<>();
-    public static final Holder<Item> ORBITAL_CONSOLE_ITEM = new Holder<>();
-    public static final Holder<Item> COORDINATE_CARD_ITEM = new Holder<>();
-    public static final Holder<BlockEntityType<OrbitalConsoleBlockEntity>> ORBITAL_CONSOLE_BE = new Holder<>();
-    public static final Holder<MenuType<OrbitalConsoleMenu>> ORBITAL_CONSOLE_MENU = new Holder<>();
-    public static final Holder<CreativeModeTab> CREATIVE_TAB = new Holder<>();
+    public static final RegistryObject<Block> ORBITAL_CONSOLE_BLOCK = BLOCKS.register(
+            "orbital_console",
+            () -> new OrbitalConsoleBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(4.5f, 12.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL)
+                    .noOcclusion()
+                    .lightLevel(state -> state.getValue(OrbitalConsoleBlock.ARMED) ? 9 : (state.getValue(OrbitalConsoleBlock.LINKED) ? 6 : 2)))
+    );
+
+    public static final RegistryObject<Item> ORBITAL_CONSOLE_ITEM = ITEMS.register(
+            "orbital_console",
+            () -> new BlockItem(ORBITAL_CONSOLE_BLOCK.get(), new Item.Properties())
+    );
+
+    public static final RegistryObject<Item> COORDINATE_CARD_ITEM = ITEMS.register(
+            "coordinate_card",
+            () -> new CoordinateCardItem(new Item.Properties().stacksTo(16))
+    );
+
+    public static final RegistryObject<BlockEntityType<OrbitalConsoleBlockEntity>> ORBITAL_CONSOLE_BE = BLOCK_ENTITIES.register(
+            "orbital_console",
+            () -> BlockEntityType.Builder.of(OrbitalConsoleBlockEntity::new, ORBITAL_CONSOLE_BLOCK.get()).build(null)
+    );
+
+    public static final RegistryObject<MenuType<OrbitalConsoleMenu>> ORBITAL_CONSOLE_MENU = MENUS.register(
+            "orbital_console",
+            () -> IForgeMenuType.create(OrbitalConsoleMenu::fromNetwork)
+    );
+
+    public static final RegistryObject<CreativeModeTab> CREATIVE_TAB = TABS.register(
+            "main",
+            () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.control_your_star"))
+                    .icon(() -> new ItemStack(ORBITAL_CONSOLE_ITEM.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(ORBITAL_CONSOLE_ITEM.get());
+                        output.accept(COORDINATE_CARD_ITEM.get());
+                    })
+                    .build()
+    );
 
     private ModRegistry() {}
 
-    public static void register() {
-        Block block = Registry.register(
-                BuiltInRegistries.BLOCK,
-                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
-                new OrbitalConsoleBlock(BlockBehaviour.Properties.of()
-                        .mapColor(MapColor.METAL)
-                        .strength(4.5f, 12.0f)
-                        .requiresCorrectToolForDrops()
-                        .sound(SoundType.METAL)
-                        .noOcclusion()
-                        .lightLevel(state -> state.getValue(OrbitalConsoleBlock.ARMED) ? 9 : (state.getValue(OrbitalConsoleBlock.LINKED) ? 6 : 2)))
-        );
-        ORBITAL_CONSOLE_BLOCK.set(block);
-
-        Item blockItem = Registry.register(
-                BuiltInRegistries.ITEM,
-                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
-                new BlockItem(block, new Item.Properties())
-        );
-        ORBITAL_CONSOLE_ITEM.set(blockItem);
-
-        Item cardItem = Registry.register(
-                BuiltInRegistries.ITEM,
-                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "coordinate_card"),
-                new CoordinateCardItem(new Item.Properties().stacksTo(16))
-        );
-        COORDINATE_CARD_ITEM.set(cardItem);
-
-        BlockEntityType<OrbitalConsoleBlockEntity> beType = Registry.register(
-                BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
-                FabricBlockEntityTypeBuilder.create(OrbitalConsoleBlockEntity::new, block).build()
-        );
-        ORBITAL_CONSOLE_BE.set(beType);
-
-        MenuType<OrbitalConsoleMenu> menuType = Registry.register(
-                BuiltInRegistries.MENU,
-                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
-                new ExtendedScreenHandlerType<>(OrbitalConsoleMenu::fromNetwork, BlockPos.STREAM_CODEC)
-        );
-        ORBITAL_CONSOLE_MENU.set(menuType);
-
-        CreativeModeTab tab = Registry.register(
-                BuiltInRegistries.CREATIVE_MODE_TAB,
-                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "main"),
-                FabricItemGroup.builder()
-                        .title(Component.translatable("itemGroup.control_your_star"))
-                        .icon(() -> new ItemStack(blockItem))
-                        .displayItems((params, output) -> {
-                            output.accept(blockItem);
-                            output.accept(cardItem);
-                        })
-                        .build()
-        );
-        CREATIVE_TAB.set(tab);
+    public static void register(IEventBus modBus) {
+        BLOCKS.register(modBus);
+        ITEMS.register(modBus);
+        BLOCK_ENTITIES.register(modBus);
+        MENUS.register(modBus);
+        TABS.register(modBus);
     }
 }

@@ -1,7 +1,7 @@
 package com.lvs.controlyourstar.mixin;
 
 import com.lvs.controlyourstar.bridge.NoBreakZoneTracker;
-import cyou.rimuru.rimulib.terrain.Carving;
+import cyou.rimuru.rimulib.mc1211.terrain.Carving;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -85,14 +85,14 @@ public abstract class CarvingMixin {
         }
     }
 
-    @Inject(method = "prepare(Lcyou/rimuru/rimulib/terrain/Carving;)V", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "prepare(Lcyou/rimuru/rimulib/mc1211/terrain/Carving;)V", at = @At("HEAD"), cancellable = true, remap = false)
     private static void controlYourStar$suppressPrepare(Carving c, CallbackInfo ci) {
         if (c != null && ((CarvingMixin) (Object) c).controlYourStar$suppressed()) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "linger(Lcyou/rimuru/rimulib/terrain/Carving;)V", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "linger(Lcyou/rimuru/rimulib/mc1211/terrain/Carving;)V", at = @At("HEAD"), cancellable = true, remap = false)
     private static void controlYourStar$suppressLinger(Carving c, CallbackInfo ci) {
         if (c != null && ((CarvingMixin) (Object) c).controlYourStar$suppressed()) {
             ci.cancel();

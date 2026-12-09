@@ -43,7 +43,7 @@ public record C2SOpenConsolePacket(BlockPos consolePos)  implements CustomPacket
                 return;
             }
             if (player.serverLevel().getBlockEntity(pkt.consolePos) instanceof OrbitalConsoleBlockEntity console) {
-                player.openMenu(console);
+                player.openMenu(console, console.getBlockPos());
                 ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
             }
     }

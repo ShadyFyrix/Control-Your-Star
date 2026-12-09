@@ -160,7 +160,7 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
             if (OrbitalCameraManager.isActive(serverPlayer.getUUID())) {
                 OrbitalCameraManager.exit(serverPlayer, true);
             }
-            serverPlayer.openMenu(console);
+            serverPlayer.openMenu(console, console.getBlockPos());
             ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(console, serverPlayer));
         }
         return InteractionResult.CONSUME;

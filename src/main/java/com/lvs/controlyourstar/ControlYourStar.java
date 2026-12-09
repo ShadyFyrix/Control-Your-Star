@@ -13,89 +13,128 @@ import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CLaunchPolicyPacket;
 import com.lvs.controlyourstar.registry.ModRegistry;
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.RimuMod;
-import cyou.rimuru.rimulib.api.RimulibApi;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import cyou.rimuru.rimulib.mc1211.RimuMod;
+import cyou.rimuru.rimulib.mc1211.api.RimulibApi;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
 
-public final class ControlYourStar implements ModInitializer {
+@Mod(ControlYourStar.MOD_ID)
+public final class ControlYourStar {
     public static final String MOD_ID = "control_your_star";
     public static final Logger LOGGER = LogUtils.getLogger();
     public static final RimuMod RIMU_MOD = RimulibApi.connect(MOD_ID, ControlYourStar.class, "1.3.1");
 
-    @Override
-    public void onInitialize() {
+    public ControlYourStar(FMLJavaModLoadingContext context) {
+        IEventBus modBus = context.getModEventBus();
+
         ModConfig.load();
-        ModRegistry.register();
-        ModNetwork.registerCommon();
-        CinematicCompat.registerCommon();
+        ModRegistry.register(modBus);
 
-        RIMU_MOD.log().info("Connected Control Your Star to Rimulib {} (API {}) on {}",
-                RimulibApi.version(), RimulibApi.apiVersion(), RimulibApi.loader());
+        modBus.addListener(this::onCommonSetup);
+        modBus.addListener(this::onClientSetup);
 
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            ServerMapScanner.tick(server);
-            OrbitalCameraManager.tick(server);
-            LaunchCutsceneManager.tick(server);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerAboutToStart);
+        MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerLogin);
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerLogout);
+        MinecraftForge.EVENT_BUS.addListener(this::onPlayerChangeDim);
+        MinecraftForge.EVENT_BUS.addListener(this::onLivingDeath);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGH, this::onRightClickBlock);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientInit.registerModEvents(modBus));
+    }
+
+    private void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            ModNetwork.register();
+            CinematicCompat.registerCommon();
+            RIMU_MOD.log().info("Connected Control Your Star to Rimulib {} (API {}) on {}",
+                    RimulibApi.version(), RimulibApi.apiVersion(), RimulibApi.loader());
         });
+    }
 
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> LaunchCooldownTracker.clearAll());
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> LaunchCooldownTracker.clearAll());
-
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            ServerPlayer sp = handler.getPlayer();
-            if (sp != null) {
-                ModNetwork.sendToPlayer(sp, S2CLaunchPolicyPacket.fromConfig());
-            }
+    private void onClientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> {
+            ClientInit.registerScreens();
+            CinematicCompat.registerClient();
         });
+    }
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            ServerPlayer sp = handler.getPlayer();
-            if (sp != null) {
-                ServerMapScanner.clearPlayer(sp.getUUID());
-                ServerLive3DScanner.clearPlayer(sp.getUUID());
-                OrbitalCameraManager.exit(sp, false);
-                LaunchCutsceneManager.finish(sp, false);
-            }
-        });
+    private void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            ServerMapScanner.tick(event.getServer());
+            OrbitalCameraManager.tick(event.getServer());
+            LaunchCutsceneManager.tick(event.getServer());
+        }
+    }
 
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
-            OrbitalCameraManager.exit(player, true);
-            LaunchCutsceneManager.finish(player, true);
-        });
+    private void onServerAboutToStart(ServerAboutToStartEvent event) {
+        LaunchCooldownTracker.clearAll();
+    }
 
-        ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
-            if (entity instanceof ServerPlayer sp) {
-                OrbitalCameraManager.exit(sp, true);
-                LaunchCutsceneManager.finish(sp, true);
-            }
-        });
+    private void onServerStopping(ServerStoppingEvent event) {
+        LaunchCooldownTracker.clearAll();
+    }
 
-        UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
-            if (hand != InteractionHand.MAIN_HAND || player.isSpectator()) {
-                return InteractionResult.PASS;
-            }
-            var stack = player.getMainHandItem();
-            if (!(stack.getItem() instanceof CoordinateCardItem) || !CoordinateCardItem.hasCoordinates(stack)) {
-                return InteractionResult.PASS;
-            }
-            var pos = hitResult.getBlockPos();
-            if (!level.getBlockState(pos).is(ModRegistry.ORBITAL_CONSOLE_BLOCK.get())) {
-                return InteractionResult.PASS;
-            }
-            if (!level.isClientSide && level.getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
-                console.importFromCoordinateCard(stack, player);
-            }
-            return InteractionResult.SUCCESS;
-        });
+    private void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            ModNetwork.sendToPlayer(sp, S2CLaunchPolicyPacket.fromConfig());
+        }
+    }
+
+    private void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        ServerMapScanner.clearPlayer(event.getEntity().getUUID());
+        ServerLive3DScanner.clearPlayer(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            OrbitalCameraManager.exit(sp, false);
+            LaunchCutsceneManager.finish(sp, false);
+        } else {
+            OrbitalCameraManager.clearPlayer(event.getEntity().getUUID());
+            LaunchCutsceneManager.clearPlayer(event.getEntity().getUUID());
+        }
+    }
+
+    private void onPlayerChangeDim(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            OrbitalCameraManager.exit(sp, true);
+            LaunchCutsceneManager.finish(sp, true);
+        }
+    }
+
+    private void onLivingDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            OrbitalCameraManager.exit(sp, true);
+            LaunchCutsceneManager.finish(sp, true);
+        }
+    }
+
+    private void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        var stack = event.getEntity().getMainHandItem();
+        if (!(stack.getItem() instanceof CoordinateCardItem) || !CoordinateCardItem.hasCoordinates(stack)) return;
+        var level = event.getLevel();
+        if (!level.getBlockState(event.getPos()).is(ModRegistry.ORBITAL_CONSOLE_BLOCK.get())) return;
+        if (!level.isClientSide && level.getBlockEntity(event.getPos()) instanceof OrbitalConsoleBlockEntity console) {
+            console.importFromCoordinateCard(stack, event.getEntity());
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
     }
 }

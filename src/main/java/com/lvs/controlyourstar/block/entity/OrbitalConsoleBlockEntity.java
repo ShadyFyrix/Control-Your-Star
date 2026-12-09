@@ -11,10 +11,10 @@ import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
 import com.lvs.controlyourstar.registry.ModRegistry;
-import cyou.rimuru.rimulib.api.SkillApi;
-import cyou.rimuru.rimulib.skill.Power;
-import cyou.rimuru.rimulib.skill.Skill;
-import cyou.rimuru.rimulib.skill.Tuning;
+import cyou.rimuru.rimulib.mc1211.api.SkillApi;
+import cyou.rimuru.rimulib.mc1211.skill.Power;
+import cyou.rimuru.rimulib.mc1211.skill.Skill;
+import cyou.rimuru.rimulib.mc1211.skill.Tuning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -35,7 +35,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.SimpleContainer;
 import org.jetbrains.annotations.NotNull;
@@ -45,7 +44,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedScreenHandlerFactory<BlockPos> {
+public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvider {
     public static final int MAX_WAYPOINTS = 32;
     public static final int MAX_LOGS = 10;
 
@@ -522,11 +521,6 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
     @Override
     public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
-    }
-
-    @Override
-    public BlockPos getScreenOpeningData(ServerPlayer player) {
-        return this.worldPosition;
     }
 
     @Override

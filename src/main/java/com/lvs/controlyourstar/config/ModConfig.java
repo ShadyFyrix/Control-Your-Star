@@ -1,7 +1,7 @@
 package com.lvs.controlyourstar.config;
 
 import com.lvs.controlyourstar.ControlYourStar;
-import net.fabricmc.loader.api.FabricLoader;
+import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -68,7 +68,7 @@ public final class ModConfig {
 
     private static Path configPath() {
         try {
-            return FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE);
+            return FMLPaths.CONFIGDIR.get().resolve(CONFIG_FILE);
         } catch (Throwable ignored) {
             return null;
         }

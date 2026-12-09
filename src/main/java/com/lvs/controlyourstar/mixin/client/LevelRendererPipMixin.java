@@ -3,7 +3,7 @@ package com.lvs.controlyourstar.mixin.client;
 import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.fabricmc.loader.api.FabricLoader;
+import net.minecraftforge.fml.ModList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.ViewArea;
@@ -39,8 +39,8 @@ public abstract class LevelRendererPipMixin {
 
     @Unique
     private static final boolean CYS_HAS_SODIUM =
-            FabricLoader.getInstance().isModLoaded("sodium")
-                    || FabricLoader.getInstance().isModLoaded("embeddium");
+            ModList.get().isLoaded("sodium")
+                    || ModList.get().isLoaded("embeddium");
 
     @Inject(method = "setupRender", at = @At("TAIL"))
     private void cys$satCamEnsureVisibleSections(

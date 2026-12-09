@@ -14,12 +14,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "cyou.rimuru.shootingstardemo.lii11i1li", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.mc1211.i11i1ii111", remap = false)
 public final class StrikeTargetMixin {
     @Inject(
             method = "liiillli1l(Lnet/minecraft/server/level/ServerPlayer;DD)Lnet/minecraft/world/phys/Vec3;",
             at = @At("HEAD"),
-            cancellable = true
+            cancellable = true,
+            remap = false
     )
     private static void controlYourStar$overrideTarget(
             ServerPlayer player,

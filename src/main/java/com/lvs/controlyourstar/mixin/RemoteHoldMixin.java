@@ -1,19 +1,20 @@
 package com.lvs.controlyourstar.mixin;
 
 import com.lvs.controlyourstar.bridge.RemoteCastContext;
-import cyou.rimuru.rimulib.skill.SkillSet;
+import cyou.rimuru.rimulib.mc1211.skill.SkillSet;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "cyou.rimuru.shootingstardemo.il1iilli1", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.mc1211.li1i11ll1", remap = false)
 public final class RemoteHoldMixin {
     @Inject(
-            method = "liiillli1l(Lnet/minecraft/world/entity/player/Player;Lcyou/rimuru/rimulib/skill/SkillSet;)Z",
+            method = "liiillli1l(Lnet/minecraft/world/entity/player/Player;Lcyou/rimuru/rimulib/mc1211/skill/SkillSet;)Z",
             at = @At("HEAD"),
-            cancellable = true
+            cancellable = true,
+            remap = false
     )
     private static void controlYourStar$allowConsoleCast(
             Player player,
