@@ -174,6 +174,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private int hoverTargetRow = -1;
     private double hoverLx;
     private double hoverLy;
+    private boolean deskCursorValid = false;
+    private double deskCursorU = 0.0;
+    private double deskCursorV = -0.35;
+    private double holoCursorU = 0.0;
     private boolean hoverViewportValid = false;
     private int hoverWorldX;
     private int hoverWorldY;
@@ -290,6 +294,26 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         exitStartMs = 0L;
     }
 
+    public static Vec3 getLiveCamEye() {
+        return lastStagedEye;
+    }
+
+    public static Vec3 getLiveCamLook() {
+        return lastStagedLook;
+    }
+
+    public static float getLiveCamFov() {
+        return lastStagedFov;
+    }
+
+    public static float getLiveCamAspect() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getWindow() != null && mc.getWindow().getHeight() > 0) {
+            return (float) mc.getWindow().getWidth() / (float) mc.getWindow().getHeight();
+        }
+        return 16.0f / 9.0f;
+    }
+
     private static float smootherStep01(float x) {
         float t = Mth.clamp(x, 0.0f, 1.0f);
         return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
@@ -330,6 +354,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 Vec3 curLook = exitStartLook.lerp(endLook, ease);
                 float curFov = Mth.lerp(ease, exitStartFov, endFov);
                 float curRoll = Mth.lerp(ease, exitStartRoll, 0.0f);
+                lastStagedEye = curEye;
+                lastStagedLook = curLook;
+                lastStagedFov = curFov;
+                lastStagedRoll = curRoll;
                 return new CameraPose(curEye, curLook, curFov, curRoll);
             }
             if (mc.screen != null) {
@@ -590,19 +618,38 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             case SKILL_KEY, LEFT_WING_BG -> {
                 isPhysical = false;
                 useLeft = true;
-                u = -0.68;
+                u = Mth.clamp(holoCursorU, -1.10, -0.25);
                 v = -0.34;
             }
-            case NONE -> hasHover = false;
+            case NONE -> {
+                if (deskCursorValid) {
+                    hasHover = true;
+                    isPhysical = true;
+                    u = deskCursorU;
+                    v = deskCursorV;
+                    y = ConsoleHubLayout.DECK_Y + 0.048;
+                    useLeft = deskCursorU < -0.22;
+                } else {
+                    hasHover = false;
+                }
+            }
             default -> {
                 // Center Hub or Right Wing holographic interaction
                 isPhysical = false;
                 useLeft = false;
-                u = (hoverZone == HoverZone.VIEWPORT || hoverZone.name().startsWith("PAD_")) ? 0.15 : 0.64;
+                u = Mth.clamp(holoCursorU, -0.25, 1.10);
                 v = -0.34;
             }
         }
         ConsoleHandRig.observeContext(consolePos, hasHover, u, v, y, isPhysical, useLeft, screenWeight, parallaxX);
+    }
+
+    private static boolean isPhysicalHardwareZone(HoverZone z) {
+        return switch (z) {
+            case REMOTE_DOCK, PLASMA_CORE, SAFETY_COVER, LAUNCH_BTN, JOG_WHEEL, ABORT_BTN, KEYPAD_BTN, GRAVITIA_BTN,
+                 REAR_MODE_BTN, REAR_BREAK_BTN, REAR_ERASE_BTN, REAR_FILMS_BTN, REAR_CINEMA_BTN, REAR_SATCAM_BTN -> true;
+            default -> false;
+        };
     }
 
     private void cleanupClientState() {
@@ -1044,6 +1091,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         hoverTargetRow = -1;
         hoverSwatchIdx = -1;
         hoverViewportValid = false;
+        deskCursorValid = false;
     }
 
     private void update3DHover(double mouseX, double mouseY) {
@@ -1091,12 +1139,14 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 PanelPlane centerPlane = ConsoleHubLayout.centerPanel(basis);
                 hoverLx = WhiteSpaceLayout.panelToLogicalX(centerPlane, hit.px(), WhiteSpaceLayout.CENTER_W);
                 hoverLy = WhiteSpaceLayout.panelToLogicalY(centerPlane, hit.py(), WhiteSpaceLayout.CENTER_H);
+                holoCursorU = hit.px();
                 updateCenterHubCursor(hoverLx, hoverLy);
             }
             case LEFT_WING -> {
                 PanelPlane leftWing = ConsoleHubLayout.leftWingPanel(basis);
                 hoverLx = WhiteSpaceLayout.panelToLogicalX(leftWing, hit.px(), WhiteSpaceLayout.LEFT_W);
                 hoverLy = WhiteSpaceLayout.panelToLogicalY(leftWing, hit.py(), WhiteSpaceLayout.LEFT_H);
+                holoCursorU = -0.82 + hit.px() * 0.45;
                 int totalSkills = ClientConsoleState.getSkills().size();
                 skillScrollOffset = Mth.clamp(skillScrollOffset, 0, Math.max(0, totalSkills - 6));
                 int absIdx = WhiteSpaceLayout.hitLeftWing(hoverLx, hoverLy, totalSkills, skillScrollOffset);
@@ -1111,11 +1161,27 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 PanelPlane rightWing = ConsoleHubLayout.rightWingPanel(basis);
                 hoverLx = WhiteSpaceLayout.panelToLogicalX(rightWing, hit.px(), WhiteSpaceLayout.RIGHT_W);
                 hoverLy = WhiteSpaceLayout.panelToLogicalY(rightWing, hit.py(), WhiteSpaceLayout.RIGHT_H);
+                holoCursorU = 0.82 + hit.px() * 0.45;
                 updateRightWingCursor(hoverLx, hoverLy);
             }
-            case DESK_LEFT -> updateDeskLeftCursor(hit.px(), hit.py());
-            case DESK_CENTER -> updateDeskCenterCursor(hit.px(), hit.py());
-            case DESK_RIGHT -> updateDeskRightCursor(hit.px(), hit.py());
+            case DESK_LEFT -> {
+                deskCursorValid = true;
+                deskCursorU = ConsoleHubLayout.wingLocalToU(ConsoleHubLayout.DESK_LEFT_CENTER_U, ConsoleHubLayout.DESK_WING_YAW_DEG, hit.px(), hit.py());
+                deskCursorV = ConsoleHubLayout.wingLocalToV(ConsoleHubLayout.DESK_LEFT_CENTER_V, ConsoleHubLayout.DESK_WING_YAW_DEG, hit.px(), hit.py());
+                updateDeskLeftCursor(hit.px(), hit.py());
+            }
+            case DESK_CENTER -> {
+                deskCursorValid = true;
+                deskCursorU = ConsoleHubLayout.DESK_CENTER_CENTER_U + hit.px();
+                deskCursorV = ConsoleHubLayout.DESK_CENTER_CENTER_V + hit.py();
+                updateDeskCenterCursor(hit.px(), hit.py());
+            }
+            case DESK_RIGHT -> {
+                deskCursorValid = true;
+                deskCursorU = ConsoleHubLayout.wingLocalToU(ConsoleHubLayout.DESK_RIGHT_CENTER_U, -ConsoleHubLayout.DESK_WING_YAW_DEG, hit.px(), hit.py());
+                deskCursorV = ConsoleHubLayout.wingLocalToV(ConsoleHubLayout.DESK_RIGHT_CENTER_V, -ConsoleHubLayout.DESK_WING_YAW_DEG, hit.px(), hit.py());
+                updateDeskRightCursor(hit.px(), hit.py());
+            }
         }
     }
 
@@ -1867,6 +1933,12 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         update3DHover(mouseX, mouseY);
         if (hoverZone == HoverZone.NONE || hoverZone == HoverZone.LEFT_WING_BG || hoverZone == HoverZone.RIGHT_WING_BG) {
             return false;
+        }
+
+        if (button == 0 && !isPhysicalHardwareZone(hoverZone)) {
+            boolean leftHolo = (hoverZone == HoverZone.SKILL_KEY);
+            double tapU = Mth.clamp(holoCursorU * 0.72, -0.88, 0.88);
+            ConsoleHandRig.triggerGesture(consolePos, ConsoleHandRig.GestureKind.TAP, tapU, -0.34, ConsoleHubLayout.DECK_Y + 0.085, leftHolo);
         }
 
         switch (hoverZone) {
