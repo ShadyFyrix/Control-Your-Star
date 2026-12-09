@@ -26,6 +26,13 @@ public final class TssSounds {
     public static final Identifier ID_SAFETY_ARM = Identifier.fromNamespaceAndPath(TSS, "star_arm");
     public static final Identifier ID_LAUNCH_PRESS = Identifier.fromNamespaceAndPath(TSS, "star_press");
     public static final Identifier ID_GRAVITIA_HATCH = Identifier.fromNamespaceAndPath(TSS, "grav_charge");
+    public static final Identifier ID_OMEGA_INIT = Identifier.fromNamespaceAndPath(TSS, "grav_lock_l1");
+    public static final Identifier ID_OMEGA_PLASMA = Identifier.fromNamespaceAndPath(TSS, "grav_lock_l2");
+    public static final Identifier ID_OMEGA_UNSEAL = Identifier.fromNamespaceAndPath(TSS, "grav_locked");
+    public static final Identifier ID_OMEGA_ASSEMBLE = Identifier.fromNamespaceAndPath(TSS, "grav_assemble");
+    public static final Identifier ID_OMEGA_IGNITE = Identifier.fromNamespaceAndPath(TSS, "grav_push");
+    public static final Identifier ID_TABLE_ENTER = Identifier.fromNamespaceAndPath(RIMU, "ws_info_open");
+    public static final Identifier ID_TABLE_EXIT = Identifier.fromNamespaceAndPath(RIMU, "ws_info_close");
     public static final Identifier ID_ABORT = Identifier.fromNamespaceAndPath(TSS, "shield_crack");
     public static final Identifier ID_SCAN_LOCK = Identifier.fromNamespaceAndPath(TSS, "grav_lock_s2");
 
@@ -74,6 +81,34 @@ public final class TssSounds {
 
     public static @Nullable SoundEvent gravitiaHatch() {
         return resolve(ID_GRAVITIA_HATCH);
+    }
+
+    public static @Nullable SoundEvent omegaInit() {
+        return resolve(ID_OMEGA_INIT);
+    }
+
+    public static @Nullable SoundEvent omegaPlasma() {
+        return resolve(ID_OMEGA_PLASMA);
+    }
+
+    public static @Nullable SoundEvent omegaUnseal() {
+        return resolve(ID_OMEGA_UNSEAL);
+    }
+
+    public static @Nullable SoundEvent omegaAssemble() {
+        return resolve(ID_OMEGA_ASSEMBLE);
+    }
+
+    public static @Nullable SoundEvent omegaIgnite() {
+        return resolve(ID_OMEGA_IGNITE);
+    }
+
+    public static @Nullable SoundEvent tableEnter() {
+        return resolve(ID_TABLE_ENTER);
+    }
+
+    public static @Nullable SoundEvent tableExit() {
+        return resolve(ID_TABLE_EXIT);
     }
 
     public static @Nullable SoundEvent abort() {

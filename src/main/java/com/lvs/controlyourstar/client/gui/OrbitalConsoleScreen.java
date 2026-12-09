@@ -137,11 +137,22 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private static Vec3 renderCamPos = Vec3.ZERO;
     private static volatile boolean hasProjectionMatrix = false;
 
-    // Native Rimulib camera stage intro, cursor-steered POV & launch kick state (constant FOV, zero hover zoom)
+    // Native Rimulib camera stage intro, outro exit glide (Cinematic Interactions-style), cursor-steered POV & launch kick
+    private static final float INTRO_GLIDE_MS = 520.0f;
+    private static final float EXIT_GLIDE_MS = 420.0f;
     private static Vec3 stageStartEye = null;
     private static Vec3 stageStartLook = null;
     private static float stageStartFov = 70.0f;
     private static long stageOpenMs = 0L;
+    private static Vec3 lastStagedEye = null;
+    private static Vec3 lastStagedLook = null;
+    private static float lastStagedFov = 56.0f;
+    private static float lastStagedRoll = 0.0f;
+    private static Vec3 exitStartEye = null;
+    private static Vec3 exitStartLook = null;
+    private static float exitStartFov = 56.0f;
+    private static float exitStartRoll = 0.0f;
+    private static long exitStartMs = 0L;
     private static long lastParallaxNs = 0L;
     private static float parallaxX = 0.0f;
     private static float parallaxY = 0.0f;
@@ -150,6 +161,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private static PovPreset prevPovPreset = PovPreset.TACTICAL;
     private static long povSwitchAtMs = 0L;
     private boolean stageInitialized = false;
+    private boolean suppressExitGlideOnClose = false;
 
     private BlockPos consolePos = BlockPos.ZERO;
     private Direction consoleFacing = Direction.NORTH;
@@ -267,23 +279,60 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         hasProjectionMatrix = true;
     }
 
+    public static boolean isExitGlideActive() {
+        return exitStartEye != null && (System.currentTimeMillis() - exitStartMs) < (long) EXIT_GLIDE_MS;
+    }
+
+    public static void cancelExitGlide() {
+        exitStartEye = null;
+        exitStartLook = null;
+        exitStartMs = 0L;
+    }
+
+    private static float smootherStep01(float x) {
+        float t = Mth.clamp(x, 0.0f, 1.0f);
+        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    }
+
     /**
      * Native Rimulib camera stage callback registered on {@code ClientHooks.stage}.
-     * Delivers a curved intro glide, 2D cursor head-tracking with subtle roll, contextual deck focus,
-     * ARMED tension punch-in, launch recoil kick, and 3 switchable cockpit POV presets.
+     * Delivers Cinematic Interactions-style enter & exit glides, cursor head-tracking with subtle roll,
+     * launch recoil kick, and 3 switchable cockpit POV presets.
      */
     public static CameraPose computeCameraStagePose(float partialTick) {
         if (ClientSatelliteCamera.isActive()
                 || ClientLaunchCutscene.isActive()
                 || CutsceneDirector.active()) {
-            return null;
-        }
-        OrbitalConsoleScreen screen = activeScreenRef.get();
-        if (screen == null) {
+            cancelExitGlide();
             return null;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null || mc.player == null || mc.screen != screen) {
+        if (mc == null || mc.level == null || mc.player == null) {
+            cancelExitGlide();
+            return null;
+        }
+        OrbitalConsoleScreen screen = activeScreenRef.get();
+        if (screen == null || mc.screen != screen) {
+            if (exitStartEye != null && exitStartLook != null && mc.screen == null) {
+                float rawT = (System.currentTimeMillis() - exitStartMs) / EXIT_GLIDE_MS;
+                if (rawT >= 1.0f) {
+                    cancelExitGlide();
+                    return null;
+                }
+                float ease = smootherStep01(rawT);
+                Vec3 endEye = mc.player.getEyePosition(partialTick);
+                Vec3 endLook = endEye.add(mc.player.getViewVector(partialTick).scale(2.4));
+                float endFov = mc.options.fov().get().floatValue();
+                double arcLift = Math.sin(ease * Math.PI) * 0.045;
+                Vec3 curEye = exitStartEye.lerp(endEye, ease).add(0.0, arcLift, 0.0);
+                Vec3 curLook = exitStartLook.lerp(endLook, ease);
+                float curFov = Mth.lerp(ease, exitStartFov, endFov);
+                float curRoll = Mth.lerp(ease, exitStartRoll, 0.0f);
+                return new CameraPose(curEye, curLook, curFov, curRoll);
+            }
+            if (mc.screen != null) {
+                cancelExitGlide();
+            }
             return null;
         }
         BlockPos pos = screen.consolePos;
@@ -300,7 +349,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
         if (stageStartEye == null || stageStartLook == null) {
             stageStartEye = mc.player.getEyePosition(partialTick);
-            stageStartLook = stageStartEye.add(mc.player.getLookAngle().scale(2.0));
+            stageStartLook = stageStartEye.add(mc.player.getViewVector(partialTick).scale(2.4));
             stageStartFov = mc.options.fov().get().floatValue();
         }
 
@@ -321,12 +370,13 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         }
 
         long nowMs = System.currentTimeMillis();
-        float introEase = ConsoleRayMath.easeOutCubic((nowMs - stageOpenMs) / 420.0f);
-        double introArcLift = Math.sin(introEase * Math.PI) * 0.08 * (1.0 - introEase);
+        float introRaw = Mth.clamp((nowMs - stageOpenMs) / INTRO_GLIDE_MS, 0.0f, 1.0f);
+        float introEase = smootherStep01(introRaw);
+        double introArcLift = Math.sin(introEase * Math.PI) * 0.072 * (1.0 - introEase * 0.45);
 
         // Smooth quintic blend between POV presets (zero hover/armed zoom)
         float rawBlend = Mth.clamp((nowMs - povSwitchAtMs) / 380.0f, 0.0f, 1.0f);
-        presetBlend = rawBlend * rawBlend * rawBlend * (rawBlend * (rawBlend * 6.0f - 15.0f) + 10.0f);
+        presetBlend = smootherStep01(rawBlend);
         Vec3 fromEye = presetEyeOffset(b, prevPovPreset);
         Vec3 toEye = presetEyeOffset(b, povPreset);
         Vec3 presetEye = fromEye.lerp(toEye, presetBlend);
@@ -376,7 +426,12 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         Vec3 curEye = stageStartEye.lerp(targetEye, introEase);
         Vec3 curLook = stageStartLook.lerp(targetLook, introEase);
         float curFov = Mth.lerp(introEase, stageStartFov, presetFov);
-        float curRoll = parallaxX * -0.85f * introEase;
+        float introRoll = (float) (Math.sin(introEase * Math.PI) * -1.15);
+        float curRoll = parallaxX * -0.85f * introEase + introRoll;
+        lastStagedEye = curEye;
+        lastStagedLook = curLook;
+        lastStagedFov = curFov;
+        lastStagedRoll = curRoll;
         return new CameraPose(curEye, curLook, curFov, curRoll);
     }
 
@@ -441,6 +496,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         this.lastMouseX = width * 0.5;
         this.lastMouseY = height * 0.5;
         activeScreenRef = new WeakReference<>(this);
+        cancelExitGlide();
         if (!stageInitialized) {
             stageInitialized = true;
             stageStartEye = null;
@@ -452,13 +508,27 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             povPreset = PovPreset.TACTICAL;
             prevPovPreset = PovPreset.TACTICAL;
             povSwitchAtMs = 0L;
+            playDeskSound(TssSounds.tableEnter(), 0.42f, 1.06f);
         }
         hasProjectionMatrix = false;
     }
 
     private void cleanupClientState() {
-        if (activeScreenRef.get() == this) {
+        boolean wasActive = activeScreenRef.get() == this;
+        if (wasActive) {
             activeScreenRef = new WeakReference<>(null);
+            if (!suppressExitGlideOnClose
+                    && lastStagedEye != null && lastStagedLook != null
+                    && !ClientSatelliteCamera.isActive()
+                    && !ClientLaunchCutscene.isActive()
+                    && !CutsceneDirector.active()) {
+                exitStartEye = lastStagedEye;
+                exitStartLook = lastStagedLook;
+                exitStartFov = lastStagedFov;
+                exitStartRoll = lastStagedRoll;
+                exitStartMs = System.currentTimeMillis();
+                playDeskSound(TssSounds.tableExit(), 0.40f, 0.96f);
+            }
         }
         omegaAuth.reset();
         SupercomputerAnimState.observeScreenSession(consolePos, false, 0, 0);
@@ -1372,7 +1442,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         int vx = rx - 70;
         int py = height - 24;
 
-        // Non-obstructive full-text status pill (never truncates with "..." and never blocks center 3D buttons!)
+        // Sleek bottom-left contextual hover pill (matches UiApi.Font.LABEL dock style & never overlaps POV/RIMU/INV/EXIT)
         if (hint != null && modalMode == ModalMode.NONE && !inventoryDrawerOpen) {
             int hintRim = switch (hoverZone) {
                 case LAUNCH_BTN -> armed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_AMBER;
@@ -1381,34 +1451,22 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 case REMOTE_DOCK, REAR_BREAK_BTN -> remoteReady ? WhiteSpaceHubPanels.CYBER_EMERALD : WhiteSpaceHubPanels.CYBER_CYAN;
                 default -> WhiteSpaceHubPanels.CYBER_CYAN;
             };
-            int sideAvailW = Math.max(80, vx - 16);
-            int fullAvailW = Math.max(120, width - 16);
-            int textW = font.width(hint);
-            if (textW + 18 <= sideAvailW) {
-                int pillW = textW + 18;
-                WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, py, pillW, 17,
-                        WhiteSpaceHubPanels.CYBER_BG, 0.92f, hintRim, 0.88f, SaoUi.PILL);
-                graphics.drawString(font, hint, 17, py + 5, 0xFFF1F5F9, false);
-            } else if (textW + 18 <= fullAvailW) {
-                int pillW = textW + 18;
-                int hy = py - 21;
-                WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, hy, pillW, 17,
-                        WhiteSpaceHubPanels.CYBER_BG, 0.92f, hintRim, 0.88f, SaoUi.PILL);
-                graphics.drawString(font, hint, 17, hy + 5, 0xFFF1F5F9, false);
-            } else {
-                List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(hint), fullAvailW - 18);
-                int maxLineW = 0;
-                for (net.minecraft.util.FormattedCharSequence line : lines) {
-                    maxLineW = Math.max(maxLineW, font.width(line));
-                }
-                int pillW = Math.min(fullAvailW, maxLineW + 18);
-                int pillH = lines.size() * 11 + 8;
-                int hy = py - pillH - 4;
-                WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, hy, pillW, pillH,
-                        WhiteSpaceHubPanels.CYBER_BG, 0.92f, hintRim, 0.88f, SaoUi.C4);
-                for (int i = 0; i < lines.size(); i++) {
-                    graphics.drawString(font, lines.get(i), 17, hy + 5 + i * 11, 0xFFF1F5F9, false);
-                }
+            int sideAvailW = Math.max(110, vx - 18);
+            float scale = 0.72f;
+            List<String> lines = wrapUiTextPublic(graphics, hint, scale, sideAvailW - 18, 2);
+            int maxLineW = 0;
+            for (String line : lines) {
+                maxLineW = Math.max(maxLineW, Math.round(UiApi.measure(graphics, UiApi.Font.LABEL, line, scale)));
+            }
+            int pillW = Math.min(sideAvailW, Math.max(76, maxLineW + 18));
+            boolean singleLine = lines.size() <= 1;
+            int pillH = singleLine ? 17 : (lines.size() * 11 + 8);
+            int hy = singleLine ? py : (py + 17 - pillH);
+            WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, hy, pillW, pillH,
+                    WhiteSpaceHubPanels.CYBER_BG, 0.90f, hintRim, 0.86f, singleLine ? SaoUi.PILL : SaoUi.C8);
+            for (int i = 0; i < lines.size(); i++) {
+                float textY = singleLine ? (hy + 11.4f) : (hy + 11.2f + i * 11.0f);
+                UiApi.text(graphics, UiApi.Font.LABEL, lines.get(i), 17f, textY, 0.0f, scale, 0xFFF1F5F9);
             }
         }
 
@@ -1544,14 +1602,84 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         // Intentionally empty: no vanilla grey container title labels.
     }
 
+    public static List<String> wrapUiTextPublic(GuiGraphics g, String text, float scale, int maxW, int maxLines) {
+        List<String> out = new java.util.ArrayList<>();
+        if (text == null || text.isEmpty() || maxW <= 20) {
+            return out;
+        }
+        String trimmed = text.trim();
+        if (UiApi.measure(g, UiApi.Font.LABEL, trimmed, scale) <= maxW) {
+            out.add(trimmed);
+            return out;
+        }
+        String[] words = trimmed.split("\\s+");
+        StringBuilder cur = new StringBuilder();
+        for (String w : words) {
+            String candidate = cur.isEmpty() ? w : (cur + " " + w);
+            if (UiApi.measure(g, UiApi.Font.LABEL, candidate, scale) <= maxW) {
+                cur.setLength(0);
+                cur.append(candidate);
+            } else {
+                if (cur.isEmpty()) {
+                    String clipped = w;
+                    while (clipped.length() > 3 && UiApi.measure(g, UiApi.Font.LABEL, clipped + "...", scale) > maxW) {
+                        clipped = clipped.substring(0, clipped.length() - 1);
+                    }
+                    out.add(clipped + "...");
+                } else {
+                    out.add(cur.toString());
+                    cur.setLength(0);
+                    cur.append(w);
+                }
+                if (out.size() >= maxLines) {
+                    String last = out.get(maxLines - 1);
+                    if (!last.endsWith("...")) {
+                        while (last.length() > 3 && UiApi.measure(g, UiApi.Font.LABEL, last + "...", scale) > maxW) {
+                            last = last.substring(0, last.length() - 1);
+                        }
+                        out.set(maxLines - 1, last.trim() + "...");
+                    }
+                    return out;
+                }
+            }
+        }
+        if (!cur.isEmpty()) {
+            String tail = cur.toString();
+            if (UiApi.measure(g, UiApi.Font.LABEL, tail, scale) > maxW) {
+                while (tail.length() > 3 && UiApi.measure(g, UiApi.Font.LABEL, tail + "...", scale) > maxW) {
+                    tail = tail.substring(0, tail.length() - 1);
+                }
+                tail = tail.trim() + "...";
+            }
+            out.add(tail);
+        }
+        return out;
+    }
+
     private void drawFloatingPill(GuiGraphics g, String text, int centerX, int centerY, int rimRgb) {
-        int pw = Math.min(width - 24, Math.max(100, Math.round(UiApi.measure(g, UiApi.Font.LABEL, text, 0.78f)) + 24));
-        int ph = 18;
+        float scale = 0.74f;
+        int maxPillW = Math.min(width - 24, 380);
+        int maxTextW = Math.max(80, maxPillW - 24);
+        List<String> lines = wrapUiTextPublic(g, text, scale, maxTextW, 3);
+        if (lines.isEmpty()) {
+            return;
+        }
+        int maxLineW = 0;
+        for (String line : lines) {
+            maxLineW = Math.max(maxLineW, Math.round(UiApi.measure(g, UiApi.Font.LABEL, line, scale)));
+        }
+        int pw = Math.min(maxPillW, Math.max(100, maxLineW + 24));
+        boolean single = lines.size() == 1;
+        int ph = single ? 18 : (lines.size() * 11 + 9);
         int x = centerX - pw / 2;
-        int y = centerY - ph / 2;
-        SaoUi.shadow(g, x, y + 1, pw, ph, 0x010409, 0.50f, SaoUi.PILL, false);
-        WhiteSpaceHubPanels.drawRoundedPlate(g, x, y, pw, ph, 0x07121E, 0.92f, rimRgb, 0.88f, SaoUi.PILL);
-        UiApi.text(g, UiApi.Font.LABEL, text, centerX, y + 11.8f, 0.5f, 0.76f, 0xFFF8FAFC);
+        int y = single ? (centerY - ph / 2) : Math.max(6, centerY - 9);
+        int shape = single ? SaoUi.PILL : SaoUi.C8;
+        SaoUi.shadow(g, x, y + 1, pw, ph, 0x010409, 0.52f, shape, false);
+        WhiteSpaceHubPanels.drawRoundedPlate(g, x, y, pw, ph, 0x07121E, 0.93f, rimRgb, 0.90f, shape);
+        for (int i = 0; i < lines.size(); i++) {
+            float ty = single ? (y + 11.8f) : (y + 11.6f + i * 11.0f);
+            UiApi.text(g, UiApi.Font.LABEL, lines.get(i), centerX, ty, 0.5f, scale, 0xFFF8FAFC);
+        }
     }
 
     private void renderInlineModal(GuiGraphics g) {
@@ -1626,6 +1754,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         }
         if (isInsideRimuPill(mouseX, mouseY)) {
             playDeskSound(TssSounds.uiClick(), 0.5f, 1.2f);
+            suppressExitGlideOnClose = true;
             onClose();
             MenuApi.open();
             return true;
@@ -1767,6 +1896,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             case PAD_SAT_CAM -> {
                 pushStateToServer();
+                suppressExitGlideOnClose = true;
                 playDeskSound(TssSounds.scanLock(), 0.6f, 1.5f);
                 ClientSatelliteCamera.requestEnter(
                         consolePos, (int) Math.round(viewCenterX), targetY, (int) Math.round(viewCenterZ),
@@ -1994,7 +2124,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                     OmegaAuthProtocol.StepResult res = omegaAuth.triggerPlasmaOvercharge(now);
                     if (res == OmegaAuthProtocol.StepResult.ADVANCED_TO_JOG) {
                         SupercomputerAnimState.spawnGravitiaBurst(consolePos);
-                        playDeskSound(TssSounds.gravitiaHatch(), 0.86f, 1.04f);
+                        playDeskSound(TssSounds.omegaPlasma(), 0.92f, 1.0f);
+                        playDeskSound(TssSounds.gravitiaHatch(), 0.55f, 1.12f);
                         ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_jog"));
                     }
                     return true;
@@ -2147,10 +2278,12 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 SupercomputerAnimState.triggerRearSwitchPress(consolePos, uv[0], uv[1]);
                 if (button == 1) {
                     playDeskSound(TssSounds.uiClick(), 0.5f, 1.2f);
+                    suppressExitGlideOnClose = true;
                     onClose();
                     MenuApi.open();
                 } else {
                     pushStateToServer();
+                    suppressExitGlideOnClose = true;
                     playDeskSound(TssSounds.scanLock(), 0.6f, 1.5f);
                     ClientSatelliteCamera.requestEnter(
                             consolePos, (int) Math.round(viewCenterX), targetY, (int) Math.round(viewCenterZ),
@@ -2344,7 +2477,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
                 omegaAuth.reset();
-                playDeskSound(TssSounds.uiClick(), 0.50f, 0.85f);
+                playDeskSound(TssSounds.tableExit(), 0.60f, 0.90f);
                 ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_cancelled"));
             } else if (inventoryDrawerOpen) {
                 inventoryDrawerOpen = false;
@@ -2782,7 +2915,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (!omegaAuth.isActive(now)) {
             omegaAuth.startSequence(now);
             SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 14);
-            playDeskSound(TssSounds.gravitiaHatch(), 0.80f, 0.82f);
+            playDeskSound(TssSounds.omegaInit(), 0.92f, 1.0f);
             ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_plasma"));
         } else if (omegaAuth.isAwaitingPlasma(now)) {
             playDeskSound(TssSounds.uiClick(), 0.65f, 1.05f);
@@ -2798,7 +2931,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (res == OmegaAuthProtocol.StepResult.UNSEALED) {
             SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 16);
             SupercomputerAnimState.spawnGravitiaBurst(consolePos);
-            playDeskSound(TssSounds.gravitiaHatch(), 0.95f, 1.28f);
+            playDeskSound(TssSounds.omegaUnseal(), 0.95f, 1.0f);
+            playDeskSound(TssSounds.omegaAssemble(), 0.82f, 1.04f);
             ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
         }
     }
@@ -2838,7 +2972,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             SupercomputerAnimState.triggerPostLaunchCooldown(consolePos);
             ClientLaunchCutscene.armSilentLaunchSuppression(OmegaAuthProtocol.SILENT_GRAVITIA_SUPPRESS_MS);
             CutsceneDirector.setEnabled(false);
-            playDeskSound(TssSounds.launchPress(), 0.85f, 1.35f);
+            playDeskSound(TssSounds.omegaIgnite(), 0.95f, 1.0f);
+        } else {
+            suppressExitGlideOnClose = true;
+            playDeskSound(TssSounds.omegaIgnite(), 0.72f, 1.05f);
         }
         pushStateToServer();
         ModNetwork.sendToServer(new C2SFireStrikePacket(consolePos, true, true, cutscenesOn, true));

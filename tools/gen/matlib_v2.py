@@ -394,25 +394,32 @@ def swatch_comms_panel(size: int = 512, seed: int = 209) -> tuple[np.ndarray, np
 
 
 def swatch_aux_gauges(size: int = 512, seed: int = 210) -> tuple[np.ndarray, np.ndarray]:
-    """Emissive 3-channel telemetry bar gauge dial (PWR / TMP / FLX) inside satin bezel."""
+    """3-channel recessed telemetry meter bed (no static baked fill bars — live bars are rendered by Java)."""
     c = B.SurfaceCanvas(size, base_mat=B.MAT_GUNMETAL_DARK, base_h=0.20, tileable=False, seed=seed)
     c.add_chamfer_plate(0.04, 0.04, 0.96, 0.96, cut=0.06, target_h=0.72, mat=B.MAT_SATIN_TITAN, bevel=0.015)
-    c.add_chamfer_plate(0.12, 0.12, 0.88, 0.88, cut=0.04, target_h=0.26, mat=B.MAT_COMPOSITE, bevel=0.012)
-    # 3 recessed vertical meter channels
-    cols = [(0.20, 0.36, 0.26, B.EM_CYAN), (0.42, 0.58, 0.34, B.EM_EMERALD), (0.64, 0.80, 0.44, B.EM_AMBER)]
-    for x0, x1, top_y, ep in cols:
-        c.add_chamfer_plate(x0, 0.18, x1, 0.78, cut=0.010, target_h=0.18, mat=B.MAT_GUNMETAL_DARK, bevel=0.008)
-        c.add_emissive_bar(x0 + 0.025, top_y, x1 - 0.025, 0.75, em_pair=ep, segments=1, intensity=0.98)
-    for bx in (0.10, 0.90):
-        for by in (0.10, 0.90):
+    c.add_chamfer_plate(0.11, 0.11, 0.89, 0.89, cut=0.04, target_h=0.26, mat=B.MAT_COMPOSITE, bevel=0.012)
+    # 3 clean dark recessed meter troughs (aligned to HubRenderHelper live bars)
+    channels = [(0.19, 0.35), (0.42, 0.58), (0.65, 0.81)]
+    for x0, x1 in channels:
+        c.add_chamfer_plate(x0, 0.17, x1, 0.77, cut=0.010, target_h=0.14, mat=B.MAT_CARBON_DARK, bevel=0.008)
+        # Subtle micro tick-scale rungs along trough edges (very dim so live Java bars pop cleanly)
+        for step in range(5):
+            ty = 0.23 + step * 0.12
+            c.add_emissive_bar(x0 + 0.012, ty, x0 + 0.032, ty + 0.010, em_pair=B.EM_CYAN, segments=1, intensity=0.38)
+            c.add_emissive_bar(x1 - 0.032, ty, x1 - 0.012, ty + 0.010, em_pair=B.EM_CYAN, segments=1, intensity=0.38)
+    for bx in (0.095, 0.905):
+        for by in (0.095, 0.905):
             c.add_bolt(bx, by, r=0.016, mat=B.MAT_SATIN_LIGHT)
-    albedo, em = c.bake(slope_scale=13.5, ao_strength=0.64, edge_hi=0.48, grain_amp=0.018, scratch_count=8)
-    albedo = D.draw_stencil(albedo, "PWR TMP FLX", 0.18, 0.81, h_frac=0.036, rgb=(205, 224, 240), alpha=215)
-    return albedo, em
+    albedo, em = c.bake(slope_scale=13.5, ao_strength=0.64, edge_hi=0.48, grain_amp=0.016, scratch_count=6)
+    albedo = D.draw_stencil(albedo, "PWR", 0.215, 0.805, h_frac=0.036, rgb=(205, 224, 240), alpha=220)
+    albedo = D.draw_stencil(albedo, "CAP", 0.445, 0.805, h_frac=0.036, rgb=(205, 224, 240), alpha=220)
+    albedo = D.draw_stencil(albedo, "FLX", 0.675, 0.805, h_frac=0.036, rgb=(205, 224, 240), alpha=220)
+    # Rotate 180 deg so stencil & top-of-gauge face upright toward the seated player
+    return np.ascontiguousarray(np.rot90(albedo, 2)), np.ascontiguousarray(np.rot90(em, 2))
 
 
 def swatch_orbital_compass(size: int = 512, seed: int = 211) -> tuple[np.ndarray, np.ndarray]:
-    """Emissive orbital azimuth compass dial inside machined satin titanium & copper bezel."""
+    """Emissive orbital azimuth compass dial inside machined satin titanium & copper bezel (no static needle)."""
     c = B.SurfaceCanvas(size, base_mat=B.MAT_GUNMETAL_DARK, base_h=0.20, tileable=False, seed=seed)
     c.add_chamfer_plate(0.04, 0.04, 0.96, 0.96, cut=0.08, target_h=0.72, mat=B.MAT_SATIN_TITAN, bevel=0.015)
     c.apply_sdf_plate(c.sdf_circle(0.50, 0.50, 0.41), 0.78, bevel_frac=0.012, mat=B.MAT_COPPER_WARM)
@@ -426,18 +433,19 @@ def swatch_orbital_compass(size: int = 512, seed: int = 211) -> tuple[np.ndarray
     dist = np.sqrt(dx * dx + dy * dy)
     ang = np.arctan2(dy, dx)
     ring1 = np.exp(-((dist - 0.32) / 0.007) ** 2)
-    ring2 = np.exp(-((dist - 0.18) / 0.006) ** 2)
-    ticks = np.exp(-((dist - 0.27) / 0.025) ** 2) * (np.cos(ang * 12.0) > 0.94).astype(np.float32)
-    cross = ((np.abs(dx) < 0.004) | (np.abs(dy) < 0.004)) & (dist < 0.31) & (dist > 0.06)
-    core = np.clip(ring1 + ring2 * 0.7 + ticks * 0.8 + cross.astype(np.float32) * 0.55, 0.0, 1.0)
+    ring2 = np.exp(-((dist - 0.18) / 0.005) ** 2)
+    ticks = np.exp(-((dist - 0.27) / 0.022) ** 2) * (np.cos(ang * 12.0) > 0.94).astype(np.float32)
+    cross = ((np.abs(dx) < 0.0035) | (np.abs(dy) < 0.0035)) & (dist < 0.31) & (dist > 0.06)
+    core = np.clip(ring1 + ring2 * 0.65 + ticks * 0.75 + cross.astype(np.float32) * 0.45, 0.0, 1.0)
     for ch in range(3):
         c.emissive[:, :, ch] = np.clip(B.EM_CYAN[0][ch] * core + B.EM_CYAN[1][ch] * core * 0.6, 0, 255)
     c.emissive[:, :, 3] = np.clip(core * 255.0, 0, 255)
 
-    albedo, em = c.bake(slope_scale=14.0, ao_strength=0.64, edge_hi=0.48, grain_amp=0.018, scratch_count=8)
-    albedo = D.draw_stencil(albedo, "N", 0.482, 0.165, h_frac=0.048, rgb=(255, 192, 64), alpha=235)
-    albedo = D.draw_stencil(albedo, "S", 0.482, 0.785, h_frac=0.040, rgb=(190, 232, 252), alpha=210)
-    return albedo, em
+    albedo, em = c.bake(slope_scale=14.0, ao_strength=0.64, edge_hi=0.48, grain_amp=0.016, scratch_count=6)
+    albedo = D.draw_stencil(albedo, "N", 0.484, 0.215, h_frac=0.044, rgb=(255, 196, 68), alpha=240)
+    albedo = D.draw_stencil(albedo, "S", 0.484, 0.742, h_frac=0.038, rgb=(190, 232, 252), alpha=215)
+    # Rotate 180 deg so N is at the top/far edge facing upright toward the seated player
+    return np.ascontiguousarray(np.rot90(albedo, 2)), np.ascontiguousarray(np.rot90(em, 2))
 
 
 def swatch_alarm_matrix(size: int = 512, state: str = "idle", seed: int = 212) -> tuple[np.ndarray, np.ndarray]:

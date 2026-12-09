@@ -629,7 +629,7 @@ public class SatelliteCameraScreen extends Screen {
     private void beginOrRemindOmegaAuth(long now) {
         if (!omegaAuth.isActive(now)) {
             omegaAuth.startSequence(now);
-            playSfx(TssSounds.gravitiaHatch(), 0.88f, 0.85f);
+            playSfx(TssSounds.omegaInit(), 0.92f, 1.0f);
             ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_plasma"));
         } else if (omegaAuth.isAwaitingPlasma(now)) {
             playUiClick();
@@ -841,14 +841,16 @@ public class SatelliteCameraScreen extends Screen {
             if (mouseX >= kx && mouseX <= kx + btnW) {
                 if (i == 0 && omegaAuth.isAwaitingPlasma(now)) {
                     if (omegaAuth.triggerPlasmaOvercharge(now) == OmegaAuthProtocol.StepResult.ADVANCED_TO_JOG) {
-                        playSfx(TssSounds.gravitiaHatch(), 0.88f, 1.04f);
+                        playSfx(TssSounds.omegaPlasma(), 0.92f, 1.0f);
+                        playSfx(TssSounds.gravitiaHatch(), 0.55f, 1.12f);
                         ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_jog"));
                     }
                     return true;
                 }
                 if (i == 1 && omegaAuth.isAwaitingJog(now)) {
                     if (omegaAuth.triggerJogCalibrate(now) == OmegaAuthProtocol.StepResult.UNSEALED) {
-                        playSfx(TssSounds.gravitiaHatch(), 0.95f, 1.28f);
+                        playSfx(TssSounds.omegaUnseal(), 0.95f, 1.0f);
+                        playSfx(TssSounds.omegaAssemble(), 0.82f, 1.04f);
                         ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
                     }
                     return true;
@@ -1277,12 +1279,27 @@ public class SatelliteCameraScreen extends Screen {
         Component feedback = ClientConsoleState.getFeedbackMessage();
         String feedbackStr = feedback.getString();
         if (!feedbackStr.isEmpty()) {
-            int fw = Math.min(width - 20, Math.max(140, Math.round(UiApi.measure(graphics, UiApi.Font.LABEL, feedbackStr, 0.82f)) + 26));
-            int fx = showRails() ? (width - fw) / 2 : (width - 10 - fw);
-            int fy = (hudExpanded && !showRails()) ? (width >= 480 ? TACTICAL_STRIP_Y : (TACTICAL_STRIP_Y + TACTICAL_STRIP_H + 4)) : (TOP_SAFE_RAILS_H + 4);
-            int fbRgb = ClientConsoleState.isFeedbackSuccess() ? WhiteSpaceHubPanels.CYBER_EMERALD : WhiteSpaceHubPanels.CYBER_CRIMSON;
-            WhiteSpaceHubPanels.drawRoundedPlate(graphics, fx, fy, fw, 20, fbRgb, 0.90f, 0xFFFFFF, 0.92f, SaoUi.PILL);
-            UiApi.text(graphics, UiApi.Font.LABEL, feedbackStr, fx + fw * 0.5f, fy + 13.0f, 0.5f, 0.82f, 0xFFFFFFFF);
+            float scale = 0.78f;
+            int maxFw = Math.min(width - 24, 380);
+            int maxTextW = Math.max(90, maxFw - 24);
+            List<String> lines = OrbitalConsoleScreen.wrapUiTextPublic(graphics, feedbackStr, scale, maxTextW, 3);
+            if (!lines.isEmpty()) {
+                int maxLineW = 0;
+                for (String line : lines) {
+                    maxLineW = Math.max(maxLineW, Math.round(UiApi.measure(graphics, UiApi.Font.LABEL, line, scale)));
+                }
+                int fw = Math.min(maxFw, Math.max(120, maxLineW + 24));
+                boolean single = lines.size() == 1;
+                int fh = single ? 20 : (lines.size() * 11 + 10);
+                int fx = showRails() ? (width - fw) / 2 : (width - 10 - fw);
+                int fy = (hudExpanded && !showRails()) ? (width >= 480 ? TACTICAL_STRIP_Y : (TACTICAL_STRIP_Y + TACTICAL_STRIP_H + 4)) : (TOP_SAFE_RAILS_H + 4);
+                int fbRgb = ClientConsoleState.isFeedbackSuccess() ? WhiteSpaceHubPanels.CYBER_EMERALD : WhiteSpaceHubPanels.CYBER_CRIMSON;
+                WhiteSpaceHubPanels.drawRoundedPlate(graphics, fx, fy, fw, fh, fbRgb, 0.90f, 0xFFFFFF, 0.92f, single ? SaoUi.PILL : SaoUi.C8);
+                for (int i = 0; i < lines.size(); i++) {
+                    float ty = single ? (fy + 13.0f) : (fy + 12.2f + i * 11.0f);
+                    UiApi.text(graphics, UiApi.Font.LABEL, lines.get(i), fx + fw * 0.5f, ty, 0.5f, scale, 0xFFFFFFFF);
+                }
+            }
         }
     }
 
