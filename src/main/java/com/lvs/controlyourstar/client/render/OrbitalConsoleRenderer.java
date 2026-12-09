@@ -144,7 +144,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                     dockAnim, dockBayOpen, dockInsertProg,
                     gravHatchAnim, abortPressAnim, keypadPressAnim,
                     shockwaveProg, anim.shockwaveIsGravitia, timeSec, false,
-                    activeAzimuth, activePowerNorm, activeSkillCol
+                    activeAzimuth, activePowerNorm, activeSkillCol, activeScreen.getOmegaStage()
             );
             HubRenderHelper.drawPhysicalDeckHardware(poseStack, buffer, refOrigin, basis, deckParams);
             HubRenderHelper.drawRearSwitchboardHardware(poseStack, buffer, refOrigin, basis,
@@ -224,7 +224,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 dockAnim, dockBayOpen, dockInsertProg,
                 gravHatchAnim, abortPressAnim, keypadPressAnim,
                 shockwaveProg, anim.shockwaveIsGravitia, timeSec, false,
-                worldAzimuth, worldPowerNorm, worldSkillCol
+                worldAzimuth, worldPowerNorm, worldSkillCol, anim.ctxOmegaStep
         );
         HubRenderHelper.drawPhysicalDeckHardware(poseStack, buffer, refOrigin, basis, worldDeckParams);
         HubRenderHelper.drawRearSwitchboardHardware(poseStack, buffer, refOrigin, basis,

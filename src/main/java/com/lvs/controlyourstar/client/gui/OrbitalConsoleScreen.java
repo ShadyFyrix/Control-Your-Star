@@ -215,9 +215,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private long kickAtMs = 0L;
     private long flashAtMs = 0L;
     private final OmegaAuthProtocol omegaAuth = new OmegaAuthProtocol();
-    private final Random omegaRng = new Random();
-    private double hoverDeskLx = 0.0;
-    private double hoverDeskLy = 0.0;
 
     private int tickCounter = 0;
     private int lastSyncVersion = -1;
@@ -612,6 +609,11 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         return omegaAuth.isUnsealed(System.currentTimeMillis());
     }
 
+    public int getOmegaStage() {
+        long now = System.currentTimeMillis();
+        return omegaAuth.isActive(now) ? omegaAuth.stage() : OmegaAuthProtocol.STAGE_IDLE;
+    }
+
     public int getSelectedSkillIndex() {
         return selectedSkillIndex;
     }
@@ -840,7 +842,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (!armed && omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
             omegaAuth.reset();
         }
-        SupercomputerAnimState.observeScreenSession(consolePos, true, omegaAuth.stage(), omegaAuth.enteredDigits());
+        SupercomputerAnimState.observeScreenSession(consolePos, true, omegaAuth.stage(), omegaAuth.completedPrepSteps());
 
         if (live3DMode) {
             int cx = (int) Math.round(viewCenterX);
@@ -1080,8 +1082,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     private void updateDeskRightCursor(double lx, double ly) {
-        this.hoverDeskLx = lx;
-        this.hoverDeskLy = ly;
         if (ly >= ConsoleHubLayout.Z3_MAIN_Y0 - 0.045 && ly <= ConsoleHubLayout.Z3_MAIN_Y1 + 0.06) {
             double splitX = (ConsoleHubLayout.Z3_KEYPAD_X1 + ConsoleHubLayout.Z3_GRAV_X0) * 0.5;
             if (lx >= ConsoleHubLayout.Z3_KEYPAD_X0 - 0.04 && lx <= splitX) {
@@ -1200,28 +1200,22 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         // Minimal floating contextual hover pill (matching the clean 3D desk UX)
         boolean remoteReady = !ClientConsoleState.isRequireRemote() || TssBridge.isStellarRemote(getDockedRemoteStack());
         String hint = switch (hoverZone) {
-            case PLASMA_CORE -> Component.translatable(
-                    armed ? "tooltip.control_your_star.plasma_armed"
-                            : (remoteReady ? "tooltip.control_your_star.plasma_online" : "tooltip.control_your_star.plasma_standby")
-            ).getString();
+            case PLASMA_CORE -> {
+                if (omegaAuth.isAwaitingPlasma(System.currentTimeMillis())) {
+                    yield Component.translatable("tooltip.control_your_star.plasma_omega").getString();
+                }
+                yield Component.translatable(
+                        armed ? "tooltip.control_your_star.plasma_armed"
+                                : (remoteReady ? "tooltip.control_your_star.plasma_online" : "tooltip.control_your_star.plasma_standby")
+                ).getString();
+            }
             case REMOTE_DOCK -> Component.translatable(TssBridge.isStellarRemote(getDockedRemoteStack())
                     ? "tooltip.control_your_star.remote_dock_screen_remove"
                     : "tooltip.control_your_star.remote_dock_screen_insert").getString();
             case SAFETY_COVER -> Component.translatable(armed
                     ? "tooltip.control_your_star.safety_armed"
                     : "tooltip.control_your_star.safety_safe").getString();
-            case KEYPAD_BTN -> {
-                long nowMs = System.currentTimeMillis();
-                if (omegaAuth.isAwaitingCode(nowMs)) {
-                    char tok = OmegaAuthProtocol.mapKeypadCell(
-                            hoverDeskLx, hoverDeskLy,
-                            ConsoleHubLayout.Z3_KEYPAD_X0, ConsoleHubLayout.Z3_KEYPAD_X1,
-                            ConsoleHubLayout.Z3_MAIN_Y0, ConsoleHubLayout.Z3_MAIN_Y1);
-                    yield Component.translatable("tooltip.control_your_star.keypad_omega",
-                            OmegaAuthProtocol.keyLabel(tok), omegaAuth.expectedCode()).getString();
-                }
-                yield Component.translatable("tooltip.control_your_star.keypad").getString();
-            }
+            case KEYPAD_BTN -> Component.translatable("tooltip.control_your_star.keypad").getString();
             case LAUNCH_BTN -> {
                 if (!remoteReady) {
                     yield Component.translatable("tooltip.control_your_star.launch_no_remote").getString();
@@ -1245,8 +1239,11 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                     if (omegaAuth.isUnsealed(nowMs)) {
                         yield Component.translatable("tooltip.control_your_star.gravitia_confirm").getString();
                     }
-                    if (omegaAuth.isAwaitingCode(nowMs)) {
-                        yield Component.translatable("tooltip.control_your_star.gravitia_enter_code", omegaAuth.expectedCode()).getString();
+                    if (omegaAuth.isAwaitingPlasma(nowMs)) {
+                        yield Component.translatable("tooltip.control_your_star.gravitia_step_plasma").getString();
+                    }
+                    if (omegaAuth.isAwaitingJog(nowMs)) {
+                        yield Component.translatable("tooltip.control_your_star.gravitia_step_jog").getString();
                     }
                     yield Component.translatable("tooltip.control_your_star.gravitia_ready").getString();
                 }
@@ -1278,13 +1275,19 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 if (omegaAuth.isUnsealed(nowMs)) {
                     yield Component.translatable("tooltip.control_your_star.gravitia_confirm").getString();
                 }
-                if (omegaAuth.isAwaitingCode(nowMs)) {
-                    yield Component.translatable("tooltip.control_your_star.gravitia_enter_code", omegaAuth.expectedCode()).getString();
+                if (omegaAuth.isAwaitingPlasma(nowMs)) {
+                    yield Component.translatable("tooltip.control_your_star.gravitia_step_plasma").getString();
+                }
+                if (omegaAuth.isAwaitingJog(nowMs)) {
+                    yield Component.translatable("tooltip.control_your_star.gravitia_step_jog").getString();
                 }
                 yield Component.translatable("tooltip.control_your_star.gravitia_ready").getString();
             }
             case ABORT_BTN -> Component.translatable("tooltip.control_your_star.abort").getString();
             case JOG_WHEEL -> {
+                if (omegaAuth.isAwaitingJog(System.currentTimeMillis())) {
+                    yield Component.translatable("tooltip.control_your_star.jog_omega").getString();
+                }
                 TssBridge.SkillMetadata sk = ClientConsoleState.findSkillByIndex(selectedSkillIndex);
                 String val = sk != null
                         ? (sk.isGravitia() ? "WORLD" : String.format(Locale.ROOT, "R=%.0fm", sk.estimateBlastRadius(power)))
@@ -1447,52 +1450,54 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (omegaAuth.tickExpire(now)) {
             return;
         }
+        int stage = omegaAuth.stage();
         int secs = omegaAuth.remainingSeconds(now);
-        boolean unsealed = omegaAuth.isUnsealed(now);
-        int bw = Math.min(340, width - 24);
-        int bh = unsealed ? 34 : 46;
+        boolean unsealed = stage == OmegaAuthProtocol.STAGE_UNSEALED;
+        int bw = Math.min(372, width - 24);
+        int bh = 46;
         int bx = (width - bw) / 2;
         int by = 10;
 
-        float pulse = 0.5f + 0.5f * Mth.sin((now % 1000L) / 1000.0f * Mth.TWO_PI);
+        float pulse = 0.5f + 0.5f * Mth.sin((now % 900L) / 900.0f * Mth.TWO_PI);
         int rim = unsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_VIOLET;
         SaoUi.shadow(g, bx, by + 2, bw, bh, 0x010409, 0.72f, SaoUi.C8, false);
         WhiteSpaceHubPanels.drawRoundedPlate(g, bx, by, bw, bh,
                 unsealed ? 0x260A14 : 0x130B24, 0.94f, rim, 0.75f + 0.25f * pulse, SaoUi.C8);
 
-        if (unsealed) {
-            String title = "OMEGA VAULT UNSEALED  ·  CLICK GRAVITIA CORE TO IGNITE (" + secs + "s)";
-            UiApi.text(g, UiApi.Font.LABEL, title, bx + bw * 0.5f, by + 13.5f, 0.5f, 0.72f, 0xFFFCA5A5);
-            String sub = "SINGLE CLICK TO LAUNCH SS-06 GRAVITIA   ·   [ESC] ABORT";
-            UiApi.text(g, UiApi.Font.LABEL, sub, bx + bw * 0.5f, by + 26.5f, 0.5f, 0.64f, 0xFFE9D5FF);
-            return;
-        }
+        String title = switch (stage) {
+            case OmegaAuthProtocol.STAGE_PLASMA_OVERCHARGE ->
+                    "OMEGA PROTOCOL [1/2]  ·  CLICK PLASMA CORE (LEFT WING)  (" + secs + "s)";
+            case OmegaAuthProtocol.STAGE_JOG_CALIBRATE ->
+                    "OMEGA PROTOCOL [2/2]  ·  CALIBRATE JOG DIAL (CENTER DECK)  (" + secs + "s)";
+            default ->
+                    "OMEGA VAULT UNSEALED  ·  CLICK GRAVITIA CORE TO IGNITE  (" + secs + "s)";
+        };
+        UiApi.text(g, UiApi.Font.LABEL, title, bx + bw * 0.5f, by + 12.5f, 0.5f, 0.68f,
+                unsealed ? 0xFFFCA5A5 : 0xFFE9D5FF);
 
-        String header = "OMEGA PROTOCOL  ·  ENTER CODE  " + omegaAuth.expectedCode() + "  (" + secs + "s)";
-        UiApi.text(g, UiApi.Font.LABEL, header, bx + bw * 0.5f, by + 12.5f, 0.5f, 0.74f, 0xFFE9D5FF);
-
-        String entered = omegaAuth.enteredCode();
-        int slotW = 24;
-        int slotGap = 6;
-        int totalSlotsW = slotW * 4 + slotGap * 3;
-        int sx0 = bx + (bw - totalSlotsW) / 2;
-        int sy = by + 18;
+        // 4 visual hardware step pills: ARMED -> PLASMA -> JOG -> IGNITE
+        String[] labels = {"1. ARMED", "2. PLASMA CORE", "3. JOG DIAL", "4. IGNITE"};
+        int pillGap = 5;
+        int pillW = (bw - 20 - pillGap * 3) / 4;
+        int sx0 = bx + 10;
+        int sy = by + 20;
         for (int i = 0; i < 4; i++) {
-            int sx = sx0 + i * (slotW + slotGap);
-            boolean filled = i < entered.length();
-            boolean nextSlot = i == entered.length();
-            WhiteSpaceHubPanels.drawRoundedPlate(g, sx, sy, slotW, 15,
-                    filled ? 0x2E1065 : 0x0B1324, 0.95f,
-                    filled ? WhiteSpaceHubPanels.CYBER_EMERALD
-                            : (nextSlot ? WhiteSpaceHubPanels.CYBER_AMBER : WhiteSpaceHubPanels.CYBER_VIOLET),
-                    filled || nextSlot ? 1.0f : 0.65f, SaoUi.C4);
-            String ch = filled ? String.valueOf(entered.charAt(i)) : "_";
-            UiApi.text(g, UiApi.Font.LABEL, ch, sx + slotW * 0.5f, sy + 11.0f, 0.5f, 0.80f,
-                    filled ? 0xFF6EE7B7 : 0xFFCBD5E1);
+            int sx = sx0 + i * (pillW + pillGap);
+            boolean done = (i == 0) || (i == 1 && stage >= OmegaAuthProtocol.STAGE_JOG_CALIBRATE)
+                    || (i == 2 && stage >= OmegaAuthProtocol.STAGE_UNSEALED);
+            boolean active = (i == 1 && stage == OmegaAuthProtocol.STAGE_PLASMA_OVERCHARGE)
+                    || (i == 2 && stage == OmegaAuthProtocol.STAGE_JOG_CALIBRATE)
+                    || (i == 3 && stage == OmegaAuthProtocol.STAGE_UNSEALED);
+            int bg = done ? 0x064E3B : (active ? (unsealed ? 0x7F1D1D : 0x4C1D95) : 0x0B1324);
+            int brd = done ? WhiteSpaceHubPanels.CYBER_EMERALD
+                    : (active ? (unsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_AMBER)
+                            : WhiteSpaceHubPanels.CYBER_VIOLET);
+            WhiteSpaceHubPanels.drawRoundedPlate(g, sx, sy, pillW, 16, bg, 0.94f, brd,
+                    done || active ? 1.0f : 0.45f, SaoUi.C4);
+            UiApi.text(g, UiApi.Font.LABEL, done ? (labels[i] + " OK") : labels[i],
+                    sx + pillW * 0.5f, sy + 10.8f, 0.5f, 0.56f,
+                    done ? 0xFF6EE7B7 : (active ? 0xFFFFFFFF : 0xFF94A3B8));
         }
-
-        String hintText = "CLICK 3D KEYPAD OR TYPE 0-9   ·   [BACKSPACE] CLR   ·   [ESC] CANCEL";
-        UiApi.text(g, UiApi.Font.LABEL, hintText, bx + bw * 0.5f, by + 41.5f, 0.5f, 0.58f, 0xFFC4B5FD);
     }
 
     @Override
@@ -1980,6 +1985,16 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 return true;
             }
             case PLASMA_CORE -> {
+                long now = System.currentTimeMillis();
+                if (omegaAuth.isAwaitingPlasma(now)) {
+                    OmegaAuthProtocol.StepResult res = omegaAuth.triggerPlasmaOvercharge(now);
+                    if (res == OmegaAuthProtocol.StepResult.ADVANCED_TO_JOG) {
+                        SupercomputerAnimState.spawnGravitiaBurst(consolePos);
+                        playDeskSound(TssSounds.gravitiaHatch(), 0.86f, 1.04f);
+                        ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_jog"));
+                    }
+                    return true;
+                }
                 boolean hasRemote = !ClientConsoleState.isRequireRemote() || TssBridge.isStellarRemote(getDockedRemoteStack());
                 String key = armed
                         ? "message.control_your_star.plasma_overdrive"
@@ -2002,14 +2017,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             case KEYPAD_BTN -> {
                 SupercomputerAnimState.triggerKeypadPress(consolePos);
-                if (omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
-                    char tok = OmegaAuthProtocol.mapKeypadCell(
-                            hoverDeskLx, hoverDeskLy,
-                            ConsoleHubLayout.Z3_KEYPAD_X0, ConsoleHubLayout.Z3_KEYPAD_X1,
-                            ConsoleHubLayout.Z3_MAIN_Y0, ConsoleHubLayout.Z3_MAIN_Y1);
-                    handleOmegaKeyInput(tok);
-                    return true;
-                }
                 if (button == 1) {
                     targetX = consolePos.getX();
                     targetZ = consolePos.getZ();
@@ -2052,6 +2059,16 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 return true;
             }
             case JOG_WHEEL -> {
+                long now = System.currentTimeMillis();
+                if (omegaAuth.isAwaitingJog(now)) {
+                    completeOmegaJogStep(now);
+                    return true;
+                }
+                if (omegaAuth.isAwaitingPlasma(now)) {
+                    playDeskSound(TssSounds.error(), 0.65f, 0.78f);
+                    ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_step_plasma"));
+                    return true;
+                }
                 openModal(ModalMode.EDIT_POWER, Float.toString(power));
                 playDeskSound(TssSounds.uiClick(), 0.55f, 1.3f);
                 return true;
@@ -2249,6 +2266,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             adjustViewportZoom(delta > 0 ? 1 : -1);
             return true;
         }
+        if (hoverZone == HoverZone.JOG_WHEEL && omegaAuth.isAwaitingJog(System.currentTimeMillis())) {
+            completeOmegaJogStep(System.currentTimeMillis());
+            return true;
+        }
         if (hoverZone == HoverZone.SLIDER_POWER || hoverZone == HoverZone.JOG_WHEEL
                 || hoverZone == HoverZone.SLIDER_DAMAGE
                 || hoverZone == HoverZone.SLIDER_SPEED || hoverZone == HoverZone.SLIDER_WIDTH) {
@@ -2306,10 +2327,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE && omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
-            handleOmegaKeyInput('\b');
-            return true;
-        }
         if (keyCode == GLFW.GLFW_KEY_V && modalMode == ModalMode.NONE) {
             cyclePovPreset();
             return true;
@@ -2332,13 +2349,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
-        if (modalMode == ModalMode.NONE && omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
-            if ((codePoint >= '0' && codePoint <= '9') || codePoint == 'c' || codePoint == 'C') {
-                SupercomputerAnimState.triggerKeypadPress(consolePos);
-                handleOmegaKeyInput(codePoint);
-                return true;
-            }
-        }
         if (modalMode != ModalMode.NONE) {
             if (modalMode == ModalMode.SAVE_WP) {
                 if (codePoint >= 32 && codePoint < 127 && modalBuffer.length() < SavedWaypoint.MAX_NAME_LENGTH) {
@@ -2758,38 +2768,27 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     private void beginOrRemindOmegaAuth(long now) {
-        if (!omegaAuth.isAwaitingCode(now)) {
-            String code = omegaAuth.startChallenge(now, omegaRng);
+        if (!omegaAuth.isActive(now)) {
+            omegaAuth.startSequence(now);
             SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 14);
             playDeskSound(TssSounds.gravitiaHatch(), 0.80f, 0.82f);
-            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_enter_code", code));
-        } else {
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_plasma"));
+        } else if (omegaAuth.isAwaitingPlasma(now)) {
             playDeskSound(TssSounds.uiClick(), 0.65f, 1.05f);
-            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_enter_code", omegaAuth.expectedCode()));
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_plasma"));
+        } else if (omegaAuth.isAwaitingJog(now)) {
+            playDeskSound(TssSounds.uiClick(), 0.65f, 1.15f);
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_jog"));
         }
     }
 
-    private void handleOmegaKeyInput(char key) {
-        long now = System.currentTimeMillis();
-        OmegaAuthProtocol.KeyResult res = omegaAuth.inputKey(key, now);
-        switch (res) {
-            case DIGIT_OK -> {
-                int len = omegaAuth.enteredDigits();
-                playDeskSound(TssSounds.gravitiaHatch(), 0.72f, 0.86f + len * 0.14f);
-            }
-            case WRONG_DIGIT -> {
-                playDeskSound(TssSounds.error(), 0.68f, 0.75f);
-                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_wrong_digit", omegaAuth.expectedCode()));
-            }
-            case CLEARED -> playDeskSound(TssSounds.uiClick(), 0.55f, 0.85f);
-            case UNSEALED -> {
-                SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 16);
-                SupercomputerAnimState.spawnGravitiaBurst(consolePos);
-                playDeskSound(TssSounds.gravitiaHatch(), 0.92f, 1.28f);
-                ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
-            }
-            case IGNORED -> {
-            }
+    private void completeOmegaJogStep(long now) {
+        OmegaAuthProtocol.StepResult res = omegaAuth.triggerJogCalibrate(now);
+        if (res == OmegaAuthProtocol.StepResult.UNSEALED) {
+            SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 16);
+            SupercomputerAnimState.spawnGravitiaBurst(consolePos);
+            playDeskSound(TssSounds.gravitiaHatch(), 0.95f, 1.28f);
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
         }
     }
 

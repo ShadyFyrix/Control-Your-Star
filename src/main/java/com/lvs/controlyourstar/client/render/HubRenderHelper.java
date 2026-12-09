@@ -445,8 +445,33 @@ public final class HubRenderHelper {
             boolean drawGlassCover,
             double targetAzimuthRad,
             double powerNorm,
-            int activeSkillRgb
+            int activeSkillRgb,
+            int omegaStage
     ) {
+        public DeckAnimParams(
+                boolean remoteLinked, boolean armed, boolean allowGravitia,
+                boolean dockHovered, boolean safetyHovered, boolean launchHovered,
+                boolean abortHovered, boolean gravHovered, boolean keypadHovered,
+                boolean plasmaHovered, boolean jogHovered, boolean gravitiaPending,
+                boolean hasActiveStrikes, double armAnim, double launchPressAnim,
+                double gravPressAnim, double jogAngle, double dockAnim,
+                double dockBayOpen, double dockInsertProg, double gravHatchAnim,
+                double abortPressAnim, double keypadPressAnim, double shockwaveProg,
+                boolean shockwaveIsGravitia, double timeSec, boolean drawGlassCover,
+                double targetAzimuthRad, double powerNorm, int activeSkillRgb
+        ) {
+            this(remoteLinked, armed, allowGravitia,
+                    dockHovered, safetyHovered, launchHovered,
+                    abortHovered, gravHovered, keypadHovered,
+                    plasmaHovered, jogHovered, gravitiaPending,
+                    hasActiveStrikes, armAnim, launchPressAnim,
+                    gravPressAnim, jogAngle, dockAnim,
+                    dockBayOpen, dockInsertProg, gravHatchAnim,
+                    abortPressAnim, keypadPressAnim, shockwaveProg,
+                    shockwaveIsGravitia, timeSec, drawGlassCover,
+                    targetAzimuthRad, powerNorm, activeSkillRgb, 0);
+        }
+
         public DeckAnimParams(
                 boolean remoteLinked, boolean armed, boolean allowGravitia,
                 boolean dockHovered, boolean safetyHovered, boolean launchHovered,
@@ -467,7 +492,7 @@ public final class HubRenderHelper {
                     dockBayOpen, dockInsertProg, gravHatchAnim,
                     abortPressAnim, keypadPressAnim, shockwaveProg,
                     shockwaveIsGravitia, timeSec, drawGlassCover,
-                    0.0, 0.5, 0x38BDF8);
+                    0.0, 0.5, 0x38BDF8, 0);
         }
     }
 
@@ -484,53 +509,24 @@ public final class HubRenderHelper {
         VertexConsumer holoVc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
 
         // =========================================================================
-        // ZONE A (LEFT WING +45 deg): Live Quantum Plasma Core + Motorized Remote Dock
+        // ZONE A (LEFT WING +45 deg): v2 Gyroscopic Quantum Plasma Core + Motorized Remote Dock
         // =========================================================================
         double pu0 = ConsoleHubLayout.Z1_PLASMA_X0;
         double pu1 = ConsoleHubLayout.Z1_PLASMA_X1;
         double puMid = (pu0 + pu1) * 0.5;
         double pFrontMid = (ConsoleHubLayout.Z1_FRONT_Y0 + ConsoleHubLayout.Z1_FRONT_Y1) * 0.5;
-        double pPulse = 0.5 + 0.5 * Math.sin(p.timeSec * (p.armed ? 7.5 : (p.remoteLinked ? 3.8 : 1.8)));
-        double coreExpand = (0.004 + pPulse * 0.008) * (p.armed ? 1.35 : 1.0);
+        boolean omegaNeedPlasma = p.omegaStage == 1;
         int skillRgb = (p.activeSkillRgb & 0x00FFFFFF) != 0 ? (p.activeSkillRgb & 0x00FFFFFF) : 0x38BDF8;
-        int coreRgb = p.armed ? 0xF472B6 : (p.remoteLinked ? skillRgb : 0x0EA5E9);
-        int tubeTint = (0xE2 << 24) | coreRgb;
-        double pv0 = pFrontMid - 0.056 - coreExpand * 0.5;
-        double pv1 = pFrontMid + 0.056 + coreExpand * 0.5;
-        // Inner white-hot plasma filament + outer animated containment sheath (zero static Z-fighting!)
-        drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                puMid - 0.018 - coreExpand * 0.4, pFrontMid - 0.036, puMid + 0.018 + coreExpand * 0.4, pFrontMid + 0.036,
-                0.048, 0.118, p.armed ? 0xFFFDF2F8 : 0xFFE0F2FE);
-        drawTranslucentPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                puMid - 0.042 - coreExpand, pv0, puMid + 0.042 + coreExpand, pv1,
-                0.042, 0.122, TEX_PLASMA, tubeTint);
-
-        double ringSpeed = p.armed ? 3.8 : (p.remoteLinked ? 2.1 : 0.85);
-        double pAngle = p.timeSec * ringSpeed;
-        int fluxCol = (0xBB << 24) | coreRgb;
-        Vec3 plasmaCenter = deskLeft.panelPoint(puMid, pFrontMid, 0.082).subtract(refOrigin);
-        for (int rIdx = 0; rIdx < 2; rIdx++) {
-            double dir = (rIdx == 0) ? 1.0 : -1.35;
-            double vOff = (rIdx == 0) ? -0.038 : 0.038;
-            Vec3 ringOrigin = plasmaCenter.add(deskLeft.upAxis().scale(vOff));
-            double rIn = 0.060 + pPulse * 0.004;
-            double rOut = rIn + 0.013;
-            for (int s = 0; s < 12; s++) {
-                double a0 = pAngle * dir + (s * Math.PI * 2.0) / 12.0;
-                double a1 = a0 + (Math.PI * 2.0) / 16.0;
-                Vec3 d0 = deskLeft.rightAxis().scale(Math.cos(a0)).add(0.0, Math.sin(a0), 0.0);
-                Vec3 d1 = deskLeft.rightAxis().scale(Math.cos(a1)).add(0.0, Math.sin(a1), 0.0);
-                emitQuad(poseStack, holoVc,
-                        ringOrigin.add(d0.scale(rIn)), ringOrigin.add(d0.scale(rOut)),
-                        ringOrigin.add(d1.scale(rOut)), ringOrigin.add(d1.scale(rIn)),
-                        fluxCol, 0f, 0f, 1f, 1f);
-            }
-        }
-        if (p.plasmaHovered) {
+        int coreRgb = omegaNeedPlasma
+                ? ((((int) (p.timeSec * 6.0)) % 2 == 0) ? 0xD946EF : 0xF59E0B)
+                : (p.armed ? 0xF472B6 : (p.remoteLinked ? skillRgb : 0x38BDF8));
+        drawQuantumPlasmaCoreV2(poseStack, buffer, holoVc, refOrigin, basis, deskLeft,
+                puMid, pFrontMid, coreRgb, p.remoteLinked, p.armed, p.plasmaHovered, omegaNeedPlasma, p.timeSec);
+        if (p.plasmaHovered || omegaNeedPlasma) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskLeft,
                     pu0 + 0.015, ConsoleHubLayout.Z1_FRONT_Y0 + 0.01,
                     pu1 - 0.015, ConsoleHubLayout.Z1_FRONT_Y1 - 0.01,
-                    0.024, 0xFF000000 | coreRgb);
+                    0.026, (omegaNeedPlasma ? 0xFFE879F9 : (0xFF000000 | coreRgb)));
         }
         // Live 4-bar encrypted Comms VU-meter pips + blinking Comms Antenna beacon LED on Zone A outer Comms module
         for (int vu = 0; vu < 4; vu++) {
@@ -872,20 +868,23 @@ public final class HubRenderHelper {
         // 12-segment micro-LED encoder arc recessed flush into outer collar
         double normJog = ((pipAng % (Math.PI * 2.0)) + Math.PI * 2.0) % (Math.PI * 2.0);
         int activeTicks = Math.max(1, Math.min(12, (int) Math.round((normJog / (Math.PI * 2.0)) * 12.0)));
-        int jogOnCol = p.armed ? 0xFFFFB02E : (p.jogHovered ? 0xFF7DD3FC : 0xFF38D6FF);
+        boolean omegaNeedJog = p.omegaStage == 2;
+        int jogOnCol = omegaNeedJog
+                ? ((((int) (p.timeSec * 6.0)) % 2 == 0) ? 0xFFE879F9 : 0xFFF59E0B)
+                : (p.armed ? 0xFFFFB02E : (p.jogHovered ? 0xFF7DD3FC : 0xFF38D6FF));
         for (int t = 0; t < 12; t++) {
             double ta = (t * Math.PI * 2.0) / 12.0;
             double tx = juMid + Math.sin(ta) * 0.080;
             double ty = swMidV + Math.cos(ta) * 0.076;
-            boolean lit = t < activeTicks || (p.jogHovered && (t % 2 == 0));
+            boolean lit = omegaNeedJog || t < activeTicks || (p.jogHovered && (t % 2 == 0));
             drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
                     tx - 0.005, ty - 0.005, tx + 0.005, ty + 0.005,
                     0.036, 0.040, lit ? jogOnCol : 0xFF1B212B);
         }
-        if (p.jogHovered) {
+        if (p.jogHovered || omegaNeedJog) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskCenter,
                     ju0 + 0.008, sv0 + 0.006, ju1 - 0.008, sv1 - 0.006,
-                    0.038, 0xFF38D6FF);
+                    0.038, omegaNeedJog ? 0xFFE879F9 : 0xFF38D6FF);
         }
 
         // Wide Emergency Abort Bar (Armored end clevises + stepped ergonomic crimson palm strike bar)
@@ -979,7 +978,7 @@ public final class HubRenderHelper {
                     0.034, 0xFF38BDF8);
         }
 
-        // Zone C Omega Gravitia Vault + Alarm Status Cluster
+        // Zone C Omega Gravitia Singularity Vault (v2 Armored Interlocking Doors + Black-Hole Singularity Core)
         double gu0 = ConsoleHubLayout.Z3_GRAV_X0;
         double gu1 = ConsoleHubLayout.Z3_GRAV_X1;
         double gv0 = ConsoleHubLayout.Z3_MAIN_Y0;
@@ -987,64 +986,117 @@ public final class HubRenderHelper {
         double guMid = (gu0 + gu1) * 0.5;
         double gvMid = (gv0 + gv1) * 0.5;
         double gHatch = smootherStep(Mth.clamp(p.gravHatchAnim, 0.0, 1.0));
-        double gDrop = smootherStep(Mth.clamp(p.gravPressAnim, 0.0, 1.0)) * 0.018;
-        double pedRise = gHatch * 0.030 - gDrop;
+        double gDrop = smootherStep(Mth.clamp(p.gravPressAnim, 0.0, 1.0)) * 0.016;
+        double pedRise = gHatch * 0.024 - gDrop;
 
-        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
-                guMid - 0.070, gvMid - 0.070, guMid + 0.070, gvMid + 0.070,
-                0.016, Math.max(0.022, 0.028 + pedRise), TEX_GRAVITIA_VAULT, 0xFFFFFFFF);
-        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
-                guMid - 0.046, gvMid - 0.046, guMid + 0.046, gvMid + 0.046,
-                Math.max(0.020, 0.026 + pedRise), Math.max(0.026, 0.038 + pedRise), TEX_BRUSHED_METAL, 0xFFD8B4FE);
+        // Compact stepped octagonal-profile gunmetal & copper containment crucible plinth (only rises as doors open)
+        if (gHatch > 0.04) {
+            double pVis = smootherStep(Mth.clamp((gHatch - 0.04) / 0.45, 0.0, 1.0));
+            double pTop = 0.016 + pedRise * pVis;
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                    guMid - 0.056, gvMid - 0.056, guMid + 0.056, gvMid + 0.056,
+                    0.010, Math.max(0.016, pTop), TEX_DESK_MATTE, 0xFFCBD5E1);
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                    guMid - 0.036, gvMid - 0.036, guMid + 0.036, gvMid + 0.036,
+                    Math.max(0.016, pTop), Math.max(0.022, pTop + 0.008), TEX_COPPER, 0xFFFFFFFF);
+            // 4 precision angled copper gravitational field-emitter prongs around the plinth
+            double prongLift = Math.max(0.022, pTop + 0.008);
+            double prongTop = prongLift + 0.024 * pVis;
+            for (double sx : new double[]{-1.0, 1.0}) {
+                for (double sy : new double[]{-1.0, 1.0}) {
+                    double px = guMid + sx * 0.044;
+                    double py = gvMid + sy * 0.044;
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                            px - 0.008, py - 0.008, px + 0.008, py + 0.008,
+                            prongLift - 0.004, prongTop, TEX_COPPER, 0xFFFFFFFF);
+                    drawPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                            px - 0.004, py - 0.004, px + 0.004, py + 0.004,
+                            prongTop, prongTop + 0.004, p.gravitiaPending ? 0xFFF5D0FE : 0xFFC084FC);
+                }
+            }
+        }
 
-        // 3D Miniature Planet Earth Core + 3 Concentric Counter-Rotating Dyson-Sphere Gyroscopic Orbital Rings!
-        if (gHatch > 0.06) {
-            double gyroScale = smootherStep(Mth.clamp((gHatch - 0.06) / 0.94, 0.0, 1.0));
-            double cY = ConsoleHubLayout.DECK_Y + 0.060 + pedRise + 0.090 * gyroScale;
+        // True Black-Hole Singularity Core + Luminous Multi-Band Accretion Disk + Counter-Rotating Dyson Rings
+        if (gHatch > 0.08) {
+            double gyroScale = smootherStep(Mth.clamp((gHatch - 0.08) / 0.92, 0.0, 1.0));
+            double cY = ConsoleHubLayout.DECK_Y + 0.068 + pedRise + 0.082 * gyroScale;
             Vec3 gyroCenter = basis.worldPoint(ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, cY).subtract(refOrigin);
-            drawGravitiaPlanetGyro(poseStack, buffer, holoVc, gyroCenter, basis, gyroScale, p.timeSec, p.gravitiaPending, p.gravHovered);
+            drawGravitiaSingularityCoreV2(poseStack, buffer, holoVc, gyroCenter, basis,
+                    gyroScale, p.timeSec, p.gravitiaPending, p.gravHovered, p.omegaStage);
         }
 
-        double gDoorMaxW = guMid - (gu0 + 0.024);
-        double gSlide = gHatch * (gDoorMaxW * 0.85);
-        double gDoorW = Math.max(0.012, gDoorMaxW - gSlide);
+        // Armored Interlocking Satin-Titanium & Gunmetal Blast Doors (NO fat purple bars, NO duplicated floor stencil!)
+        double gDoorMaxW = guMid - (gu0 + 0.022);
+        double gSlide = gHatch * (gDoorMaxW * 0.96);
+        double gDoorW = Math.max(0.0, gDoorMaxW - gSlide);
         if (gDoorW > 0.018) {
-            double glEnd = gu0 + 0.024 + gDoorW;
-            double grStart = gu1 - 0.024 - gDoorW;
-            double gFullW = (gu1 - 0.024) - (gu0 + 0.024);
-            double gFullH = (gv1 - 0.024) - (gv0 + 0.024);
-            // Exact 1:1 square-texel UV split: circular violet seal stays 100% round when closed & splits cleanly when sliding!
-            float gFrac = (float) Mth.clamp(gDoorW / Math.max(0.01, gDoorMaxW), 0.05, 1.0);
-            float uHalf = 0.5f * (float) Math.min(1.0, gFullW / Math.max(0.01, gFullH));
-            float vHalf = 0.5f * (float) Math.min(1.0, gFullH / Math.max(0.01, gFullW));
+            double glEnd = gu0 + 0.022 + gDoorW;
+            double grStart = gu1 - 0.022 - gDoorW;
+            double dInY0 = gv0 + 0.022;
+            double dInY1 = gv1 - 0.022;
+            float uFrac = (float) Mth.clamp(gDoorW / Math.max(0.01, gDoorMaxW), 0.08, 1.0);
+
+            // Left armored door leaf (satin titanium armor + recessed dark gunmetal inset + copper locking jaws)
             drawTexturedPanelPlateUV(poseStack, buffer, refOrigin, deskRight,
-                    gu0 + 0.024, gv0 + 0.024, glEnd, gv1 - 0.024,
-                    0.044, 0.052, TEX_GRAVITIA_VAULT, 0xFFFFFFFF,
-                    0.5f - uHalf * gFrac, 0.5f - vHalf, 0.5f, 0.5f + vHalf);
-            drawPanelPlate(poseStack, buffer, refOrigin, deskRight,
-                    glEnd - 0.009, gv0 + 0.032, glEnd, gv1 - 0.032,
-                    0.045, 0.053, 0xFFA855F7);
+                    gu0 + 0.022, dInY0, glEnd, dInY1,
+                    0.036, 0.046, TEX_ARMOR, 0xFFDAE2EC,
+                    0.5f - 0.5f * uFrac, 0.0f, 0.5f, 1.0f);
+            if (gDoorW > 0.046) {
+                drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                        gu0 + 0.036, dInY0 + 0.032, glEnd - 0.014, dInY1 - 0.032,
+                        0.046, 0.050, TEX_DESK_MATTE, 0xFF94A3B8);
+                // Twin machined copper locking clasps near center split
+                for (double cy : new double[]{gvMid - 0.095, gvMid + 0.095}) {
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                            glEnd - 0.024, cy - 0.018, glEnd - 0.002, cy + 0.018,
+                            0.046, 0.053, TEX_COPPER, 0xFFFFFFFF);
+                }
+            }
+
+            // Right armored door leaf
             drawTexturedPanelPlateUV(poseStack, buffer, refOrigin, deskRight,
-                    grStart, gv0 + 0.024, gu1 - 0.024, gv1 - 0.024,
-                    0.044, 0.052, TEX_GRAVITIA_VAULT, 0xFFFFFFFF,
-                    0.5f, 0.5f - vHalf, 0.5f + uHalf * gFrac, 0.5f + vHalf);
-            drawPanelPlate(poseStack, buffer, refOrigin, deskRight,
-                    grStart, gv0 + 0.032, grStart + 0.009, gv1 - 0.032,
-                    0.045, 0.053, 0xFFA855F7);
+                    grStart, dInY0, gu1 - 0.022, dInY1,
+                    0.036, 0.046, TEX_ARMOR, 0xFFDAE2EC,
+                    0.5f, 0.0f, 0.5f + 0.5f * uFrac, 1.0f);
+            if (gDoorW > 0.046) {
+                drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                        grStart + 0.014, dInY0 + 0.032, gu1 - 0.036, dInY1 - 0.032,
+                        0.046, 0.050, TEX_DESK_MATTE, 0xFF94A3B8);
+                for (double cy : new double[]{gvMid - 0.095, gvMid + 0.095}) {
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                            grStart + 0.002, cy - 0.018, grStart + 0.024, cy + 0.018,
+                            0.046, 0.053, TEX_COPPER, 0xFFFFFFFF);
+                }
+            }
+
+            // Razor-slim recessed containment seam glow (only visible while closed/cracking, fades out completely when open)
+            if (gHatch < 0.70) {
+                float seamAlpha = (float) Mth.clamp(1.0 - gHatch / 0.70, 0.0, 1.0);
+                int sA = Mth.clamp((int) (seamAlpha * 215.0f), 0, 220);
+                int seamRgb = p.omegaStage > 0 ? 0xF59E0B : (p.armed ? 0xC084FC : 0x6B21A8);
+                int seamCol = (sA << 24) | seamRgb;
+                drawPanelQuad(poseStack, holoVc, refOrigin, deskRight,
+                        glEnd - 0.003, dInY0 + 0.028, glEnd, dInY1 - 0.028,
+                        0.0475, seamCol, 0f, 0f, 1f, 1f);
+                drawPanelQuad(poseStack, holoVc, refOrigin, deskRight,
+                        grStart, dInY0 + 0.028, grStart + 0.003, dInY1 - 0.028,
+                        0.0475, seamCol, 0f, 0f, 1f, 1f);
+            }
         }
 
+        // Subtle recessed corner lock indicator micro-pips (compact 0.010m, zero clutter!)
         int pipCol = p.gravitiaPending && ((int) (p.timeSec * 8) % 2 == 0)
-                ? 0xFFFFFFFF
-                : (p.armed ? 0xFFD946EF : 0xFF7E22CE);
-        for (double cu : new double[]{gu0 + 0.028, gu1 - 0.046}) {
-            for (double cv : new double[]{gv0 + 0.028, gv1 - 0.046}) {
-                drawPanelPlate(poseStack, buffer, refOrigin, deskRight, cu, cv, cu + 0.018, cv + 0.018, 0.024, 0.032, pipCol);
+                ? 0xFFFF4D5A
+                : (p.omegaStage > 0 ? 0xFFF59E0B : (p.armed ? 0xFFC084FC : 0xFF4C1D95));
+        for (double cu : new double[]{gu0 + 0.024, gu1 - 0.034}) {
+            for (double cv : new double[]{gv0 + 0.024, gv1 - 0.034}) {
+                drawPanelPlate(poseStack, buffer, refOrigin, deskRight, cu, cv, cu + 0.010, cv + 0.010, 0.020, 0.024, pipCol);
             }
         }
         if (p.gravHovered || p.gravitiaPending) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskRight,
-                    gu0 + 0.01, gv0 + 0.01, gu1 - 0.01, gv1 - 0.01,
-                    0.054, p.gravitiaPending ? 0xFFF0ABFC : 0xFFC084FC);
+                    gu0 + 0.010, gv0 + 0.010, gu1 - 0.010, gv1 - 0.010,
+                    0.052, p.gravitiaPending ? 0xFFFF4D5A : 0xFFC084FC);
         }
         // Live pulsing master-status micro-LEDs along Zone C wide rear Alarm Annunciator Visor
         for (int a = 0; a < 4; a++) {
@@ -1468,7 +1520,131 @@ public final class HubRenderHelper {
      * Renders the Gravitia Dyson-Sphere Button Core: a high-res shaded 3D miniature Planet Earth with
      * organic continents, swirling atmospheric clouds, and 3 slim precision counter-rotating Dyson orbital rings.
      */
-    private static void drawGravitiaPlanetGyro(
+    /**
+     * Renders the redesigned v2 Aerospace Quantum Plasma Core on Zone A:
+     * - 4 machined copper/titanium corner magnetic emitter pylons seated inside the circular well
+     * - Hovering faceted crystal octahedron core with directional facet shading & soft plasma aura
+     * - 2 tilted precision metallic gyroscopic containment rings counter-rotating around the core
+     * - 4 hairline energy conduits linking emitter tips to the hovering crystal
+     */
+    private static void drawQuantumPlasmaCoreV2(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            VertexConsumer holoVc,
+            Vec3 refOrigin,
+            ConsoleBasis basis,
+            PanelPlane deskLeft,
+            double puMid,
+            double pFrontMid,
+            int coreRgb,
+            boolean remoteLinked,
+            boolean armed,
+            boolean hovered,
+            boolean omegaTarget,
+            double timeSec
+    ) {
+        VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        double speedMul = omegaTarget ? 3.2 : (armed ? 2.4 : (remoteLinked ? 1.45 : 0.75));
+        double pulse = 0.5 + 0.5 * Math.sin(timeSec * (omegaTarget ? 8.5 : (armed ? 5.5 : 2.6)));
+        double hoverLift = 0.090 + 0.006 * Math.sin(timeSec * 2.4);
+        Vec3 center = deskLeft.panelPoint(puMid, pFrontMid, hoverLift).subtract(refOrigin);
+
+        // 1. Four precision copper & dark-titanium emitter pylons at 45° corners of the circular emitter well
+        double pylonR = 0.056;
+        for (int i = 0; i < 4; i++) {
+            double ang = Math.toRadians(45.0 + i * 90.0);
+            double px = puMid + Math.cos(ang) * pylonR;
+            double py = pFrontMid + Math.sin(ang) * pylonR;
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    px - 0.009, py - 0.009, px + 0.009, py + 0.009,
+                    0.040, 0.058, TEX_DESK_MATTE, 0xFF94A3B8);
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    px - 0.006, py - 0.006, px + 0.006, py + 0.006,
+                    0.058, 0.068, TEX_COPPER, 0xFFFFFFFF);
+            drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    px - 0.0035, py - 0.0035, px + 0.0035, py + 0.0035,
+                    0.068, 0.072, 0xFF000000 | coreRgb);
+
+            // Hairline luminous containment conduit linking emitter tip -> hovering crystal center
+            Vec3 tip = deskLeft.panelPoint(px, py, 0.071).subtract(refOrigin);
+            Vec3 dir = center.subtract(tip);
+            Vec3 perp = dir.cross(UP_AXIS);
+            if (perp.lengthSqr() < 1.0e-6) {
+                perp = basis.rightVec();
+            }
+            perp = perp.normalize().scale(0.0022 + pulse * 0.0008);
+            int arcAlpha = Mth.clamp((int) (125 + 85 * pulse), 60, 225);
+            int arcCol = (arcAlpha << 24) | coreRgb;
+            emitQuad(poseStack, holoVc, tip.subtract(perp), tip.add(perp), center.add(perp), center.subtract(perp), arcCol, 0f, 0f, 1f, 1f);
+        }
+
+        // 2. Faceted 3D Energy Octahedron Crystal Core (rotating double-pyramid with directional facet lighting)
+        double rEq = 0.025 + pulse * 0.0025;
+        double hTip = 0.036 + pulse * 0.003;
+        double spin = timeSec * 1.15 * speedMul;
+        Vec3 rAx = deskLeft.rightAxis();
+        Vec3 fAx = deskLeft.upAxis();
+        Vec3 uAx = deskLeft.normal();
+        Vec3 pTop = center.add(uAx.scale(hTip));
+        Vec3 pBot = center.subtract(uAx.scale(hTip));
+        Vec3[] eq = new Vec3[4];
+        for (int i = 0; i < 4; i++) {
+            double a = spin + i * (Math.PI * 0.5);
+            eq[i] = center.add(rAx.scale(Math.cos(a) * rEq)).add(fAx.scale(Math.sin(a) * rEq));
+        }
+        int cr = (coreRgb >>> 16) & 0xFF;
+        int cg = (coreRgb >>> 8) & 0xFF;
+        int cb = coreRgb & 0xFF;
+        int crystalBase = 0xFF000000
+                | (Math.min(255, cr + 70) << 16)
+                | (Math.min(255, cg + 70) << 8)
+                | Math.min(255, cb + 70);
+        for (int i = 0; i < 4; i++) {
+            Vec3 a = eq[i];
+            Vec3 b = eq[(i + 1) & 3];
+            emitQuadShaded(poseStack, solidVc, pTop, a, b, pTop, crystalBase, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, solidVc, a, pBot, pBot, b, ConsoleMotion.shadeArgb(crystalBase, 0.82f), 0f, 0f, 1f, 1f);
+        }
+
+        // Translucent outer energy aura shell hugging the crystal
+        double rAura = rEq * 1.32;
+        double hAura = hTip * 1.26;
+        Vec3 aTop = center.add(uAx.scale(hAura));
+        Vec3 aBot = center.subtract(uAx.scale(hAura));
+        int auraCol = ((int) (72 + 48 * pulse) << 24) | coreRgb;
+        Vec3[] aEq = new Vec3[4];
+        for (int i = 0; i < 4; i++) {
+            double a = -spin * 0.6 + i * (Math.PI * 0.5);
+            aEq[i] = center.add(rAx.scale(Math.cos(a) * rAura)).add(fAx.scale(Math.sin(a) * rAura));
+        }
+        for (int i = 0; i < 4; i++) {
+            Vec3 a = aEq[i];
+            Vec3 b = aEq[(i + 1) & 3];
+            emitQuad(poseStack, holoVc, aTop, a, b, aTop, auraCol, 0f, 0f, 1f, 1f);
+            emitQuad(poseStack, holoVc, a, aBot, aBot, b, auraCol, 0f, 0f, 1f, 1f);
+        }
+
+        // 3. Two Precision Tilted Metallic Gyroscopic Containment Rings (reusing sleek 3D truss geometry)
+        int railCol = 0xFF000000 | coreRgb;
+        int podCol = omegaTarget ? 0xFFF59E0B : 0xFFCC8B52;
+        drawGyroRing3D(poseStack, solidVc, holoVc, center, basis,
+                0.056, 0.0052, 0.0038,
+                Math.toRadians(34.0), timeSec * 0.45 * speedMul, timeSec * 0.95 * speedMul,
+                24, 0xFF283244, railCol, podCol, 4);
+        drawGyroRing3D(poseStack, solidVc, holoVc, center, basis,
+                0.044, 0.0044, 0.0032,
+                Math.toRadians(-46.0), -timeSec * 0.62 * speedMul + 0.9, -timeSec * 1.35 * speedMul,
+                24, 0xFF475569, 0xFFE0F2FE, podCol, 4);
+    }
+
+    /**
+     * Renders the redesigned v2 SS-06 Gravitia Singularity Core:
+     * - Pitch-black Obsidian Event Horizon Sphere with subtle violet relativistic limb glow
+     * - Multi-band tilted glowing Accretion Disk (white-hot photon ring + violet plasma + amber halo)
+     * - Twin vertical relativistic polar jets when approaching full unseal
+     * - 2 slim counter-rotating machined Titanium/Copper Dyson containment rings
+     */
+    private static void drawGravitiaSingularityCoreV2(
             PoseStack poseStack,
             MultiBufferSource buffer,
             VertexConsumer holoVc,
@@ -1477,127 +1653,102 @@ public final class HubRenderHelper {
             double scale,
             double timeSec,
             boolean gravPending,
-            boolean hovered
+            boolean hovered,
+            int omegaStage
     ) {
         VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-        double speedMul = gravPending ? 2.4 : (hovered ? 1.55 : 1.0);
+        double speedMul = gravPending ? 2.8 : (omegaStage == 2 ? 2.0 : (omegaStage == 1 ? 1.4 : (hovered ? 1.35 : 1.0)));
 
-        // 1. High-Res Shaded 3D Planet Earth Core (12x24 smooth sphere, sunlit hemisphere + twilight shadow)
-        double rPlanet = 0.042 * scale;
-        double planetSpin = timeSec * 0.42 * speedMul;
+        // 1. Jet-Black Relativistic Event Horizon Sphere (12x22 smooth sphere with dark violet photon-edge rim)
+        double rBh = 0.032 * scale;
         int latSteps = 12;
-        int lonSteps = 24;
+        int lonSteps = 22;
         Vec3 rAx = basis.rightVec();
         Vec3 fAx = basis.forwardVec();
         Vec3 uAx = UP_AXIS;
-        double tilt = Math.toRadians(23.5);
-        Vec3 pUp = uAx.scale(Math.cos(tilt)).add(rAx.scale(Math.sin(tilt))).normalize();
-        Vec3 pRight = fAx.cross(pUp).normalize();
-        Vec3 pFwd = pUp.cross(pRight).normalize();
-        Vec3 sunDir = rAx.scale(0.55).add(fAx.scale(-0.60)).add(uAx.scale(0.58)).normalize();
+        Vec3 viewLight = rAx.scale(0.35).add(fAx.scale(-0.65)).add(uAx.scale(0.66)).normalize();
 
         for (int i = 0; i < latSteps; i++) {
             double phi0 = -Math.PI * 0.5 + (i * Math.PI) / latSteps;
             double phi1 = -Math.PI * 0.5 + ((i + 1) * Math.PI) / latSteps;
             double phiMid = 0.5 * (phi0 + phi1);
-            double absLat = Math.abs(phiMid) / (Math.PI * 0.5);
             for (int j = 0; j < lonSteps; j++) {
-                double lonLocal = (j + 0.5) * (Math.PI * 2.0) / lonSteps;
-                double th0 = planetSpin + (j * Math.PI * 2.0) / lonSteps;
-                double th1 = planetSpin + ((j + 1) * Math.PI * 2.0) / lonSteps;
+                double th0 = (j * Math.PI * 2.0) / lonSteps;
+                double th1 = ((j + 1) * Math.PI * 2.0) / lonSteps;
                 double thMid = 0.5 * (th0 + th1);
+                Vec3 v00 = spherePoint(center, rAx, fAx, uAx, rBh, phi0, th0);
+                Vec3 v10 = spherePoint(center, rAx, fAx, uAx, rBh, phi1, th0);
+                Vec3 v11 = spherePoint(center, rAx, fAx, uAx, rBh, phi1, th1);
+                Vec3 v01 = spherePoint(center, rAx, fAx, uAx, rBh, phi0, th1);
 
-                Vec3 v00 = spherePoint(center, pRight, pFwd, pUp, rPlanet, phi0, th0);
-                Vec3 v10 = spherePoint(center, pRight, pFwd, pUp, rPlanet, phi1, th0);
-                Vec3 v11 = spherePoint(center, pRight, pFwd, pUp, rPlanet, phi1, th1);
-                Vec3 v01 = spherePoint(center, pRight, pFwd, pUp, rPlanet, phi0, th1);
-
-                // Smooth unit normal for directional sunlight + twilight hemisphere shading
                 double cp = Math.cos(phiMid);
-                Vec3 nrm = pRight.scale(cp * Math.cos(thMid))
-                        .add(pFwd.scale(cp * Math.sin(thMid)))
-                        .add(pUp.scale(Math.sin(phiMid))).normalize();
-                double ndl = nrm.dot(sunDir);
-                double shade = 0.34 + 0.66 * Mth.clamp(ndl * 0.65 + 0.52, 0.0, 1.0);
-
-                // Organic multi-harmonic continental elevation field
-                double landNoise = Math.sin(lonLocal * 2.0 + phiMid * 1.4) * 0.50
-                        + Math.cos(lonLocal * 3.0 - phiMid * 2.8 + 0.8) * 0.34
-                        + Math.sin(lonLocal * 5.0 + phiMid * 3.2 - 0.5) * 0.16;
-
-                int r, g, b;
-                if (absLat > 0.82) {
-                    r = 220; g = 238; b = 252; // Polar ice cap
-                } else if (landNoise > 0.24) {
-                    if (landNoise > 0.54) {
-                        r = 128; g = 148; b = 104; // Highland olive-tan interior
-                    } else {
-                        r = 38; g = 146; b = 102; // Lush coastal green continent
-                    }
-                } else if (landNoise > 0.08) {
-                    r = 46; g = 152; b = 222; // Shallow cerulean shelf
-                } else {
-                    r = 18; g = 74; b = 158; // Deep planetary sapphire ocean
-                }
-                // Subtle atmospheric limb blue glow on sunlit edge
-                double limb = Math.max(0.0, 1.0 - Math.abs(ndl));
-                r = Mth.clamp((int) Math.round(r * shade + 16 * limb * shade), 6, 255);
-                g = Mth.clamp((int) Math.round(g * shade + 34 * limb * shade), 12, 255);
-                b = Mth.clamp((int) Math.round(b * shade + 58 * limb * shade), 24, 255);
-                int patchCol = 0xFF000000 | (r << 16) | (g << 8) | b;
-                emitQuad(poseStack, solidVc, v00, v10, v11, v01, patchCol, 0f, 0f, 1f, 1f);
+                Vec3 nrm = rAx.scale(cp * Math.cos(thMid)).add(fAx.scale(cp * Math.sin(thMid))).add(uAx.scale(Math.sin(phiMid))).normalize();
+                double limb = Math.pow(Math.max(0.0, 1.0 - Math.abs(nrm.dot(viewLight))), 3.2);
+                int rr = Mth.clamp((int) (5 + limb * (gravPending ? 175 : 105)), 4, 210);
+                int gg = Mth.clamp((int) (2 + limb * (gravPending ? 65 : 42)), 2, 110);
+                int bb = Mth.clamp((int) (12 + limb * (gravPending ? 220 : 175)), 10, 245);
+                emitQuad(poseStack, solidVc, v00, v10, v11, v01, 0xFF000000 | (rr << 16) | (gg << 8) | bb, 0f, 0f, 1f, 1f);
             }
         }
 
-        // 1.5. Separate Translucent Swirling Atmospheric Cloud Deck (slightly above Earth surface)
-        double rCloud = rPlanet * 1.038;
-        double cloudSpin = timeSec * 0.56 * speedMul + 0.7;
-        int cLat = 10;
-        int cLon = 20;
-        for (int i = 1; i < cLat - 1; i++) {
-            double phi0 = -Math.PI * 0.5 + (i * Math.PI) / cLat;
-            double phi1 = -Math.PI * 0.5 + ((i + 1) * Math.PI) / cLat;
-            double phiMid = 0.5 * (phi0 + phi1);
-            for (int j = 0; j < cLon; j++) {
-                double lonLocal = (j + 0.5) * (Math.PI * 2.0) / cLon;
-                double swirl = Math.sin(lonLocal * 3.0 + phiMid * 4.5) * 0.55
-                        + Math.cos(lonLocal * 5.0 - phiMid * 2.5 + 1.3) * 0.45;
-                if (swirl < 0.30) {
-                    continue;
-                }
-                double th0 = cloudSpin + (j * Math.PI * 2.0) / cLon;
-                double th1 = cloudSpin + ((j + 1) * Math.PI * 2.0) / cLon;
-                Vec3 v00 = spherePoint(center, pRight, pFwd, pUp, rCloud, phi0, th0);
-                Vec3 v10 = spherePoint(center, pRight, pFwd, pUp, rCloud, phi1, th0);
-                Vec3 v11 = spherePoint(center, pRight, pFwd, pUp, rCloud, phi1, th1);
-                Vec3 v01 = spherePoint(center, pRight, pFwd, pUp, rCloud, phi0, th1);
-                int cAlpha = Mth.clamp((int) Math.round((swirl - 0.30) * 260.0), 40, 175);
-                emitQuad(poseStack, holoVc, v00, v10, v11, v01, (cAlpha << 24) | 0xF1F5F9, 0f, 0f, 1f, 1f);
+        // 2. Multi-Band Tilted Luminous Accretion Disk (28 smooth segments, inclined 20 deg)
+        double diskTilt = Math.toRadians(20.0);
+        double diskPrecess = timeSec * 0.25 * speedMul;
+        Vec3 dRight = rAx.scale(Math.cos(diskPrecess)).add(fAx.scale(Math.sin(diskPrecess))).normalize();
+        Vec3 dFwd = fAx.scale(Math.cos(diskPrecess)).subtract(rAx.scale(Math.sin(diskPrecess)));
+        Vec3 dV = dFwd.scale(Math.cos(diskTilt)).add(uAx.scale(Math.sin(diskTilt))).normalize();
+        Vec3 dN = dRight.cross(dV).normalize();
+
+        double diskSpin = timeSec * 2.1 * speedMul;
+        int dSegs = 28;
+        double r0 = rBh * 1.12;
+        double r1 = rBh * 1.40;
+        double r2 = rBh * 1.92;
+        double r3 = rBh * 2.42;
+        for (int s = 0; s < dSegs; s++) {
+            double a0 = diskSpin + (s * Math.PI * 2.0) / dSegs;
+            double a1 = diskSpin + ((s + 1) * Math.PI * 2.0) / dSegs;
+            double aMid = 0.5 * (a0 + a1);
+            Vec3 p0 = dRight.scale(Math.cos(a0)).add(dV.scale(Math.sin(a0)));
+            Vec3 p1 = dRight.scale(Math.cos(a1)).add(dV.scale(Math.sin(a1)));
+
+            double swirl = 0.65 + 0.35 * Math.sin(aMid * 3.0 - timeSec * 3.2);
+            // Inner blazing photon ring
+            int innerA = Mth.clamp((int) (225 * swirl), 140, 240);
+            int innerCol = (innerA << 24) | (gravPending ? 0xFFF0FA : 0xF5D0FE);
+            emitQuad(poseStack, holoVc, center.add(p0.scale(r0)), center.add(p0.scale(r1)), center.add(p1.scale(r1)), center.add(p1.scale(r0)), innerCol, 0f, 0f, 1f, 1f);
+            // Mid incandescent violet-magenta plasma ring
+            int midA = Mth.clamp((int) (175 * swirl), 80, 200);
+            int midCol = (midA << 24) | (gravPending ? 0xF43F5E : 0xC084FC);
+            emitQuad(poseStack, holoVc, center.add(p0.scale(r1)), center.add(p0.scale(r2)), center.add(p1.scale(r2)), center.add(p1.scale(r1)), midCol, 0f, 0f, 1f, 1f);
+            // Outer warm amber-violet warped halo
+            int outA = Mth.clamp((int) (85 * swirl), 30, 110);
+            int outCol = (outA << 24) | (gravPending ? 0xFB923C : 0x9333EA);
+            emitQuad(poseStack, holoVc, center.add(p0.scale(r2)), center.add(p0.scale(r3)), center.add(p1.scale(r3)), center.add(p1.scale(r2)), outCol, 0f, 0f, 1f, 1f);
+        }
+
+        // 3. Twin Relativistic Polar Energy Jets (subtle translucent vertical spires)
+        if (scale > 0.35) {
+            double jetH = (0.056 + (gravPending ? 0.028 : 0.0)) * scale;
+            double jetW = 0.0045 * scale;
+            int jetCol = ((int) (gravPending ? 175 : 105) << 24) | (gravPending ? 0xFDA4AF : 0xE9D5FF);
+            for (int sign = -1; sign <= 1; sign += 2) {
+                Vec3 jBase = center.add(dN.scale(sign * rBh * 0.96));
+                Vec3 jTip = center.add(dN.scale(sign * (rBh + jetH)));
+                emitQuad(poseStack, holoVc, jBase.subtract(dRight.scale(jetW)), jBase.add(dRight.scale(jetW)), jTip, jTip, jetCol, 0f, 0f, 1f, 1f);
+                emitQuad(poseStack, holoVc, jBase.subtract(dV.scale(jetW)), jBase.add(dV.scale(jetW)), jTip, jTip, jetCol, 0f, 0f, 1f, 1f);
             }
         }
 
-        // Soft glowing atmospheric aura halo around Earth
-        int atmoCol = gravPending ? 0xAAF0ABFC : (hovered ? 0x887DD3FC : 0x6638BDF8);
-        drawHorizontalDeckRing(poseStack, holoVc, center, basis, rPlanet * 1.07, rPlanet * 1.22, atmoCol, 24);
-
-        // 2. Three Slim Precision-Engineered Concentric Counter-Rotating Dyson Orbital Rings (28 segs each!)
-        // Outer Ring: sleek dark titanium dual-truss + luminous white-cyan inner rail + 6 compact orange actuator clamps
+        // 4. Two Slim Precision Counter-Rotating Titanium & Copper Dyson Containment Rings
         drawGyroRing3D(poseStack, solidVc, holoVc, center, basis,
-                0.086 * scale, 0.0068 * scale, 0.0046 * scale,
-                Math.toRadians(26.0), timeSec * 0.38 * speedMul, timeSec * 0.65 * speedMul,
-                28, 0xFF1E293B, 0xFFE0F2FE, 0xFFEA580C, 6);
-
-        // Middle Ring: precision steel-slate truss + bright sky-cyan rail + 4 compact orange relay nodes (counter-rotating)
+                0.088 * scale, 0.0056 * scale, 0.0040 * scale,
+                Math.toRadians(36.0), timeSec * 0.36 * speedMul, timeSec * 0.72 * speedMul,
+                28, 0xFF1F2735, gravPending ? 0xFFFDA4AF : 0xFFE9D5FF, 0xFFCC8B52, 6);
         drawGyroRing3D(poseStack, solidVc, holoVc, center, basis,
-                0.074 * scale, 0.0058 * scale, 0.0040 * scale,
-                Math.toRadians(-48.0), -timeSec * 0.52 * speedMul + 1.1, -timeSec * 1.00 * speedMul,
-                28, 0xFF334155, 0xFF7DD3FC, 0xFFF97316, 4);
-
-        // Inner Ring: fine silver-titanium stabilizer ring + violet-white singularity track + 4 micro amber nodes
-        drawGyroRing3D(poseStack, solidVc, holoVc, center, basis,
-                0.062 * scale, 0.0048 * scale, 0.0034 * scale,
-                Math.toRadians(64.0), timeSec * 0.78 * speedMul + 2.3, timeSec * 1.45 * speedMul,
-                28, 0xFF64748B, gravPending ? 0xFFF5D0FE : 0xFFE9D5FF, 0xFFF59E0B, 4);
+                0.072 * scale, 0.0048 * scale, 0.0034 * scale,
+                Math.toRadians(-54.0), -timeSec * 0.54 * speedMul + 1.2, -timeSec * 1.15 * speedMul,
+                28, 0xFF334155, gravPending ? 0xFFF59E0B : 0xFFC084FC, 0xFFF59E0B, 4);
     }
 
     private static Vec3 spherePoint(Vec3 c, Vec3 rAx, Vec3 fAx, Vec3 uAx, double r, double phi, double theta) {
@@ -1871,14 +2022,28 @@ public final class HubRenderHelper {
             double px0, double py0, double px1, double py1,
             double lift, int argb
     ) {
-        double t = 0.015;
+        double w = Math.abs(px1 - px0);
+        double h = Math.abs(py1 - py0);
+        double t = 0.0055;
+        double armX = Math.min(0.055, w * 0.24);
+        double armY = Math.min(0.055, h * 0.24);
         VertexConsumer vc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
-        int fillCol = (0x2A << 24) | (argb & 0x00FFFFFF);
+        int fillCol = (0x14 << 24) | (argb & 0x00FFFFFF);
+        int rimCol = (0xCC << 24) | (argb & 0x00FFFFFF);
         drawPanelQuad(poseStack, vc, refOrigin, deck, px0 + t, py0 + t, px1 - t, py1 - t, lift, fillCol, 0f, 0f, 1f, 1f);
-        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py1 - t, px1, py1, lift + 0.002, argb, 0f, 0f, 1f, 1f);
-        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py0, px1, py0 + t, lift + 0.002, argb, 0f, 0f, 1f, 1f);
-        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py0 + t, px0 + t, py1 - t, lift + 0.002, argb, 0f, 0f, 1f, 1f);
-        drawPanelQuad(poseStack, vc, refOrigin, deck, px1 - t, py0 + t, px1, py1 - t, lift + 0.002, argb, 0f, 0f, 1f, 1f);
+        double l2 = lift + 0.0018;
+        // Top-Left corner L-bracket
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py1 - t, px0 + armX, py1, l2, rimCol, 0f, 0f, 1f, 1f);
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py1 - armY, px0 + t, py1 - t, l2, rimCol, 0f, 0f, 1f, 1f);
+        // Top-Right corner L-bracket
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px1 - armX, py1 - t, px1, py1, l2, rimCol, 0f, 0f, 1f, 1f);
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px1 - t, py1 - armY, px1, py1 - t, l2, rimCol, 0f, 0f, 1f, 1f);
+        // Bottom-Left corner L-bracket
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py0, px0 + armX, py0 + t, l2, rimCol, 0f, 0f, 1f, 1f);
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px0, py0 + t, px0 + t, py0 + armY, l2, rimCol, 0f, 0f, 1f, 1f);
+        // Bottom-Right corner L-bracket
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px1 - armX, py0, px1, py0 + t, l2, rimCol, 0f, 0f, 1f, 1f);
+        drawPanelQuad(poseStack, vc, refOrigin, deck, px1 - t, py0 + t, px1, py0 + armY, l2, rimCol, 0f, 0f, 1f, 1f);
     }
 
     /**
