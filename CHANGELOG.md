@@ -15,10 +15,18 @@
   - Fixed TSS Gravitia's `duration() == 0` estimation (`2160` ticks) and server/client watchdogs (`2400` ticks) so the full 32.4s–105.9s planetary sequence plays uninterrupted.
   - Eliminated PRESS→STRIKE_LIVE cutscene race, preserved `Clock`-synced shots without trimming, prevented fallback observation override, and kept player chunks anchored during Gravitia.
   - Extended `CINE: OFF` cutscene suppression to `120s` across both the Orbital Console and SAT CAM.
-- **Hardened 3-Step SS-06 Gravitia Omega Launch Protocol (No Hold-to-Charge)**:
-  - Step 1: Manual Safety Interlock Lever arming required (removed all auto-arming for Gravitia).
-  - Step 2: Random 4-digit Omega code challenge (20s window) entered directly on the physical **3D Tactical Keypad** on Zone C (or keyboard `0–9`, plus clickable mini-keypad in SAT CAM), with escalating lock audio and progressive vault door opening.
-  - Step 3: Vault unseals for 10s; a single click on the Gravitia Core or Launch button ignites immediately.
+- **HUB Rendering & Memory Optimizations**:
+  - Added 500ms snapshot TTL & nearest-console priority to `WhiteSpaceHubPanels` so off-screen consoles do zero FBO work, raised idle world Center FBO interval (`150ms` → `400ms`), and cached the Target Directory (`250ms` open / `1000ms` idle).
+  - Added 32-block detail LOD culling in `OrbitalConsoleRenderer` for sub-pixel desk switches & glass overlays, precomputed trig LUTs + shared row vertices for the Black-Hole Singularity sphere (eliminating ~4,200 trig calls/frame), and removed per-entity array allocations & `Math.hypot` sorting in `LiveTacticalMapRenderer` with adaptive idle chunk-scan budgets.
+- **Redesigned 3D Quantum Plasma Core, Black-Hole Gravitia Vault & Corner Brackets**:
+  - Rebuilt **Quantum Plasma Core** with 4 machined copper/titanium corner emitter pylons, a floating faceted 3D octahedron energy crystal, and dual counter-rotating 3D metallic gyroscopic containment rings.
+  - Rebuilt **SS-06 Gravitia Vault** with armored satin-titanium/matte interlocking blast doors & brushed-copper locking jaws that retract cleanly (96%) without protruding bars, a stepped octagonal crucible plinth, and a true **Black-Hole Singularity Core** (event horizon sphere, luminous tilted accretion disk, twin relativistic polar jets, and counter-rotating machined Titanium/Copper Dyson rings).
+  - Replaced thick opaque square hover borders across the desk with sleek aerospace corner L-brackets that pulse gold/violet on the active Omega step hardware.
+- **4-Step Physical Hardware SS-06 Gravitia Omega Protocol (No Number Input, No Hold-to-Charge)**:
+  - Step 1: Manually flip the physical **Safety Interlock Lever** to `ARMED` (no auto-arming for Gravitia).
+  - Step 2: Click the **SS-06 Gravitia Vault** to initiate Omega Sequence (vault doors stay sealed).
+  - Step 3: Click the physical **Quantum Plasma Core** on the Left Wing to overcharge containment (vault doors stay sealed).
+  - Step 4: Click or scroll the physical **Main Jog Dial** on the Center Deck to calibrate gravity lock — only now do the armored blast doors smoothly slide 100% open (~1.2s) and the Singularity Core rises for 12s; 1 single click ignites SS-06 Gravitia immediately (plus matching 3-button tactile overlay in SAT CAM).
 - **Minecraft 1.21.11 Fabric Port**:
   - Native Fabric Loader `0.18.1` + Fabric API `0.141.7+1.21.11` + Java 21 + Rimulib `1.3.4` + The Shooting Star `1.6.1`.
 

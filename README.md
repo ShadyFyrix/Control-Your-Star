@@ -1,45 +1,49 @@
 # Control Your Star
 
-**Control Your Star** is a Minecraft **1.20.1 (Forge)** tactical command-station addon for **The Shooting Star** (`shooting_star_demo`). Place the **Orbital Command Console** in your base, dock a **Stellar Remote**, lock onto any coordinate or player through the live 2D/3D tactical map or fullscreen **SAT CAM**, tune beam parameters on the fly, and authorize orbital strikes from an interactive 3D physical command deck.
+**Control Your Star** is an addon for **The Shooting Star** (`shooting_star_demo`) that lets you call in orbital strikes straight from your base.
+
+Place the **Orbital Command Console**, dock a **Stellar Remote**, pick any spot or player on the live map (or fullscreen **SAT CAM**), adjust your strike settings, and launch directly from the 3D desk.
 
 ---
 
-## Key Features
+## What It Adds
 
-### 3D Curved C-Desk Orbital Command Console
-- **Three-Wing Holographic HUD**:
-  - **Left Wing (ARSENAL)**: Scrollable catalog of all installed official and addon Stellar Remote protocols with live cooldown & lock indicators.
-  - **Center Hub**: Live 60 FPS 2D heightmap tactical map and 3D orbital feed with real-time weapon blast footprint preview, active Bulwark Ward radar, entity tracking, and clickable coordinate/zoom controls.
-  - **Right Wing (TUNING & TARGETS)**: Range (`-` / `+` / exact numeric entry), Damage, Speed, Beam Width, Beam Color Picker (`#HEX` + presets), tactical policy toggles (`BREAK`, `ERASE`, `FILMS`, `CINEMA`, `SAFE FX`, `LOCK`, `CD`), and a scrollable Waypoint / Player Target Directory.
-- **Interactive Physical 3D Launch Deck**:
-  - Motorized sliding blast-gate **Remote Dock Bay** with rising cartridge elevator and clamping jaws.
-  - Physical **Safety Interlock Lever**, **Hero Launch Switch** with transparent hinged cover, **Main Jog/Shuttle Wheel**, **Wide Emergency Abort Bar**, **Tactical Coordinate Keypad**, and the **SS-06 Gravitia Singularity Vault** (featuring a 3D miniature planet core with counter-rotating Dyson rings).
-  - Live animated hardware: target-tracking **Orbital Compass**, 3-channel **Aux Telemetry Gauges**, skill-colored **Quantum Plasma Core**, rear switchboard rockers, and equalizer sub-screen.
-  - Smooth cursor-steered camera presets (**`POV: HUB`**, **`POV: TABLE`**, **`POV: SCREEN`**).
+### Orbital Command Console
+A full 3D command desk with three holographic screens and working physical switches:
+- **Left Screen (Arsenal)**: Pick any installed **The Shooting Star** weapon or third-party addon skill, with live cooldown and lock status.
+- **Center Screen (Live Map & 3D Feed)**: 2D heightmap radar and live 3D feed showing real blast radius outlines, active Bulwark Wards, and nearby entities.
+- **Right Screen (Tuning & Targets)**: Adjust Range, Damage, Speed, Beam Width, Beam Color (`#HEX` or presets), toggle options (`BREAK`, `ERASE`, `FILMS`, `CINEMA`, `SAFE FX`, `LOCK`, `CD`), and pick saved waypoints or online players.
+- **Working 3D Desk Hardware**: Motorized sliding Remote Dock, Safety Interlock Lever, guarded Launch button, Jog Dial, Emergency Abort bar, Tactical Keypad, Quantum Plasma Core, and the **SS-06 Gravitia** Black-Hole Singularity Vault.
+- **Camera Views (`POV`)**: Switch between `HUB` (full desk), `TABLE` (switches close-up), and `SCREEN` (holograms close-up).
 
-### Fullscreen Optical SAT CAM
-- Expand the center feed into a fullscreen top-down/angled orbital satellite camera with night vision (`NV`), mouse-wheel zoom, click-to-lock targeting, real-time weapon footprint overlay, and independently collapsible left (`ARSENAL`) & right (`TUNE / CTRL / WP`) HUD rails.
+### Fullscreen SAT CAM
+Click **SAT CAM** on the console to look straight down from orbit:
+- Night vision (`NV`), scroll zoom, click-to-lock targeting, and blast radius preview.
+- Collapsible Left (`ARSENAL`) and Right (`TUNE / CTRL / WP`) sidebars so you can see the whole ground clearly.
 
 ### Target Coordinate Cards
-- Laser-lock any block or entity up to **256 blocks** away (`Right-Click`, or `Shift + Right-Click` to lock your feet) and upload saved coordinates directly to any Orbital Command Console in the same dimension.
+- Right-click any block or mob up to **256 blocks** away (`Shift + Right-Click` to save your own position).
+- Right-click an Orbital Command Console with the card to upload the coordinates as a waypoint.
 
-### Native The Shooting Star & Rimulib Audio
-- Directly uses the official **The Shooting Star** (`star_arm`, `star_press`, `grav_charge`, `grav_lock_*`, `shield_crack`) and **Rimulib** (`ws_bind`, `ws_bound`, `ws_hover`, `ws_deny`, `ws_info_close`) SoundEvents for a 100% cohesive audio experience with zero vanilla Minecraft click sounds.
-
-### Optional Cinematic Interactions Integration
-- Seamless 3D in-world console interaction when **Cinematic Interactions** (`cinematic`) is installed.
+### Native Audio & Optional Mod Support
+- Uses official **The Shooting Star** and **Rimulib** sound effects only (no vanilla Minecraft button clicks).
+- Optional support for **Cinematic Interactions** (`cinematic`) on Forge 1.20.1 for smooth in-world desk seating.
 
 ---
 
-## Requirements
+## How to Use
 
-| Mod | Required | Minimum Version |
-| :--- | :---: | :--- |
-| **Minecraft** | Yes | `1.20.1` |
-| **Minecraft Forge** | Yes | `47.1+` |
-| **Rimulib** (`rimulib`) | Yes | `1.3.1+` |
-| **The Shooting Star** (`shooting_star_demo`) | Yes | `1.6.1+` |
-| **Cinematic Interactions** (`cinematic`) | Optional | `0.18.30+` |
+1. Craft and place the **Orbital Command Console**, then right-click it.
+2. Click the **Remote Dock** on the left side of the desk (or press **`INV`**) to insert a **Stellar Remote**.
+3. Pick a weapon on the **Left Screen**, click anywhere on the **Center Map** (or open **`SAT CAM`**) to set your target, and adjust sliders on the **Right Screen**.
+4. Flip the **Safety Interlock Lever** to `ARMED` and press **LAUNCH**.
+5. **Launching SS-06 Gravitia** (4 physical steps so it cannot be fired by accident):
+   1. Flip the **Safety Interlock Lever** to `ARMED`.
+   2. Click the **SS-06 Gravitia Vault** on the right wing to start the unlock sequence.
+   3. Click the **Quantum Plasma Core** on the left wing.
+   4. Click or scroll the **Main Jog Dial** in the center — the vault doors slide open and the Black-Hole Core rises for 12 seconds. Click the core once to fire.
+
+**Quick Controls**: `V` or `POV` changes camera view · `Right-Click Drag` pans the map · `Scroll` zooms · `Esc` cancels or exits.
 
 ---
 
@@ -47,59 +51,48 @@
 
 ### Orbital Command Console
 ```text
-[ Iron Ingot ] [ Tinted Glass   ] [ Iron Ingot ]
+[ Iron Ingot   ] [ Tinted Glass ] [ Iron Ingot   ]
 [ Redstone Blk ] [ Compass      ] [ Redstone Blk ]
-[ Iron Ingot ] [ Iron Block     ] [ Iron Ingot ]
+[ Iron Ingot   ] [ Iron Block   ] [ Iron Ingot   ]
 ```
 
 ### Target Coordinate Card (x2)
 ```text
-[            ] [ Redstone    ] [            ]
-[   Paper    ] [  Compass    ] [   Paper    ]
-[            ] [ Iron Nugget ] [            ]
+[              ] [ Redstone     ] [              ]
+[ Paper        ] [ Compass      ] [ Paper        ]
+[              ] [ Iron Nugget  ] [              ]
 ```
 
 ---
 
-## Quick Start & Controls
+## Requirements
 
-1. Place the **Orbital Command Console** and right-click to open the 3D command station.
-2. Click the **Remote Dock Bay** (or press **`INV`**) to dock a **Stellar Remote** from your inventory.
-3. Select a weapon on the **Left Wing**, click the **Center Map** (or open **`SAT CAM`**) to lock a target, and tune sliders on the **Right Wing**.
-4. Flip the **Safety Interlock** to `ARMED` and press **LAUNCH** (or unseal and double-press the **Gravitia Vault**).
-5. Use **`POV`** (bottom-right) to switch between `HUB`, `TABLE`, and `SCREEN` views, **`RMB-Drag`** to pan the map, **`Scroll`** to zoom, and **`Esc`** to exit.
-
----
-
-## Server Configuration
-
-Server settings are generated in `world/serverconfig/control_your_star-server.toml` (operators can also adjust launch cooldown & active-strike lock directly from the console UI):
-- Toggle whether a docked Stellar Remote is required
-- Allow/lock **SS-06 Gravitia**
-- Maximum targeting range & world border checks
-- Custom launch cooldown duration, scope (`Global` / `Per Weapon`), Creative enforcement, and active-strike fire lock
+| Mod | Required | Version |
+| :--- | :---: | :--- |
+| **Minecraft** | Yes | `1.20.1` (Forge) / `1.21.11` (Fabric) |
+| **Forge / Fabric Loader** | Yes | Forge `47.1+` / Fabric `0.18.1+` |
+| **Fabric API** *(Fabric only)* | Yes | `0.141.7+1.21.11` |
+| **Rimulib** (`rimulib`) | Yes | `1.3.1+` (`1.3.4+` on Fabric) |
+| **The Shooting Star** (`shooting_star_demo`) | Yes | `1.6.1+` |
+| **Cinematic Interactions** (`cinematic`) | Optional | `0.18.30+` (Forge 1.20.1) |
 
 ---
 
-## Building from Source
+## Server Config
 
-Requires **JDK 17** and the compile-only dependency jars in `libs/`.
-
-```bash
-./gradlew test build
-```
-
-Built JAR output: `build/libs/control_your_star-<version>.jar`.
+Operators can also tweak cooldown and active-strike lock directly inside the console UI:
+- Require a docked Stellar Remote (`true` / `false`)
+- Allow or disable **SS-06 Gravitia**
+- Max targeting range & world border check
+- Custom launch cooldown (`Global` or `Per Weapon`), Creative mode cooldown, and block firing while another strike is active
 
 ---
 
 ## Credits
 
-- **The Shooting Star** & **Rimulib** — created by **[rimuru.dev](https://www.tiktok.com/@rimuru.dev)**. *Control Your Star* is an independent community addon and does not redistribute any assets or code from *The Shooting Star* or *Rimulib*; both mods must be installed separately.
+- **The Shooting Star** & **Rimulib** — created by **[rimuru.dev](https://www.tiktok.com/@rimuru.dev)**. *Control Your Star* is an independent community addon and does not include any code or assets from *The Shooting Star* or *Rimulib*; both mods must be installed separately.
 - **Cinematic Interactions** *(optional integration)* — created by **Southware**.
-
----
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+[MIT License](LICENSE)

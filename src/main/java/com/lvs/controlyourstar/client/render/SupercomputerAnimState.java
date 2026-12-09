@@ -4,6 +4,7 @@ import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.registry.ModRegistry;
 import net.minecraft.client.Minecraft;
+import com.lvs.controlyourstar.cutscene.OmegaAuthProtocol;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -30,11 +31,13 @@ public final class SupercomputerAnimState {
         PRESS_LAUNCH,
         PRESS_GRAVITIA,
         PRESS_ABORT,
-        PRESS_REAR_SWITCH
+        PRESS_REAR_SWITCH,
+        CHARGE_PLASMA,
+        TURN_JOG
     }
 
-    public static final int DOCK_INSERT_MAX_TICKS = 28;
-    public static final int DOCK_EJECT_MAX_TICKS = 20;
+    public static final int DOCK_INSERT_MAX_TICKS = 36;
+    public static final int DOCK_EJECT_MAX_TICKS = 26;
 
     public static final class Entry {
         public boolean initializedLink = false;
@@ -164,6 +167,42 @@ public final class SupercomputerAnimState {
         e.handAction = action;
         e.handActionDuration = Math.max(4, durationTicks);
         e.handActionTicks = e.prevHandActionTicks = e.handActionDuration;
+        forwardHandRigGesture(pos, e, action);
+    }
+
+    private static void forwardHandRigGesture(BlockPos pos, Entry e, HandAction action) {
+        double y = ConsoleHubLayout.DECK_Y + 0.05;
+        switch (action) {
+            case DOCK_INSERT, DOCK_REMOVE -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.DOCK_HANDLE,
+                    ConsoleHubLayout.DOCK_U, ConsoleHubLayout.DOCK_V, ConsoleHubLayout.DECK_Y + 0.04, true);
+            case CHARGE_PLASMA -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.PLASMA_CHARGE,
+                    ConsoleHubLayout.PLASMA_U, ConsoleHubLayout.PLASMA_V, ConsoleHubLayout.DECK_Y + 0.08, true);
+            case FLIP_SAFETY -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.FLIP_LEVER,
+                    ConsoleHubLayout.SAFE_U, ConsoleHubLayout.SAFE_V, ConsoleHubLayout.DECK_Y + 0.06, false);
+            case TURN_JOG -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.DIAL_TURN,
+                    ConsoleHubLayout.JOG_U, ConsoleHubLayout.JOG_V, ConsoleHubLayout.DECK_Y + 0.06, false);
+            case OPEN_GRAVITIA -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.TAP,
+                    ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, y, false);
+            case PRESS_GRAVITIA -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                    ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, y, false);
+            case PRESS_LAUNCH -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                    ConsoleHubLayout.LAUNCH_U, ConsoleHubLayout.LAUNCH_V, y, false);
+            case PRESS_ABORT -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                    ConsoleHubLayout.ABORT_U, ConsoleHubLayout.ABORT_V, ConsoleHubLayout.DECK_Y + 0.04, false);
+            case PRESS_REAR_SWITCH -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.TAP,
+                    e.rearPressU, e.rearPressV, ConsoleHubLayout.DECK_Y + 0.06, e.rearPressU < -0.35);
+            default -> {
+            }
+        }
     }
 
     public static void triggerLaunchShockwave(BlockPos pos, boolean gravitia) {
@@ -191,6 +230,9 @@ public final class SupercomputerAnimState {
         }
         Entry e = getOrCreate(pos);
         e.keypadPressAnim = 1.0f;
+        ConsoleHandRig.triggerGesture(
+                pos, ConsoleHandRig.GestureKind.TAP,
+                ConsoleHubLayout.KEYPAD_U, ConsoleHubLayout.KEYPAD_V, ConsoleHubLayout.DECK_Y + 0.055, false);
     }
 
     public static void triggerRearSwitchPress(BlockPos pos, double uMid) {
@@ -236,8 +278,9 @@ public final class SupercomputerAnimState {
     }
 
     public static float lerpDockBayEased(Entry e, float partialTick) {
-        float raw = lerpDockBayOpen(e, partialTick);
-        return (float) Mth.clamp(ConsoleMotion.easeOutBack(raw), 0.0, 1.08);
+        // HubRenderHelper already applies smootherStep to both the blast-gate doors and elevator lift,
+        // so returning the steady motorized linear scalar avoids triple-stacked snap-open acceleration.
+        return lerpDockBayOpen(e, partialTick);
     }
 
     public static float lerpPowerUp(Entry e, float partialTick) {
@@ -429,16 +472,18 @@ public final class SupercomputerAnimState {
             e.fanAngle = (e.fanAngle + fanSpeed) % Mth.TWO_PI;
 
             float targetDock = e.lastRemoteLinked ? 1.0f : 0.0f;
-            e.dockAnim += (targetDock - e.dockAnim) * 0.16f;
-            if (Math.abs(targetDock - e.dockAnim) < 0.002f) {
-                e.dockAnim = targetDock;
+            if (e.dockAnim < targetDock) {
+                e.dockAnim = Math.min(targetDock, e.dockAnim + 0.055f);
+            } else if (e.dockAnim > targetDock) {
+                e.dockAnim = Math.max(targetDock, e.dockAnim - 0.055f);
             }
 
             boolean wantBayOpen = e.ctxDockHovered || e.lastRemoteLinked || e.dockInsertTimer > 0 || e.dockEjectTimer > 0;
             float targetBay = wantBayOpen ? 1.0f : 0.0f;
-            e.dockBayOpen += (targetBay - e.dockBayOpen) * 0.22f;
-            if (Math.abs(targetBay - e.dockBayOpen) < 0.002f) {
-                e.dockBayOpen = targetBay;
+            if (e.dockBayOpen < targetBay) {
+                e.dockBayOpen = Math.min(targetBay, e.dockBayOpen + 0.036f);
+            } else if (e.dockBayOpen > targetBay) {
+                e.dockBayOpen = Math.max(targetBay, e.dockBayOpen - 0.032f);
             }
 
             if (e.dockInsertTimer > 0) {
@@ -460,18 +505,15 @@ public final class SupercomputerAnimState {
             float targetGravHatch;
             if (!e.ctxArmed || !e.ctxAllowGravitia) {
                 targetGravHatch = 0.0f;
-            } else if (e.ctxOmegaStep >= 2 || e.ctxGravPending || activeLaunchIsGravitia) {
+            } else if (e.ctxOmegaStep >= OmegaAuthProtocol.STAGE_UNSEALED || e.ctxGravPending || activeLaunchIsGravitia) {
                 targetGravHatch = 1.0f;
-            } else if (e.ctxOmegaStep == 1) {
-                targetGravHatch = 0.28f + 0.14f * Mth.clamp(e.ctxOmegaDigits, 0, 4);
-            } else if (e.ctxGravHovered) {
-                targetGravHatch = 0.18f;
             } else {
-                targetGravHatch = 0.06f;
+                targetGravHatch = OmegaAuthProtocol.targetHatchOpenForStage(e.ctxOmegaStep);
             }
-            e.gravHatchAnim += (targetGravHatch - e.gravHatchAnim) * 0.16f;
-            if (Math.abs(targetGravHatch - e.gravHatchAnim) < 0.002f) {
-                e.gravHatchAnim = targetGravHatch;
+            if (e.gravHatchAnim < targetGravHatch) {
+                e.gravHatchAnim = Math.min(targetGravHatch, e.gravHatchAnim + 0.042f);
+            } else if (e.gravHatchAnim > targetGravHatch) {
+                e.gravHatchAnim = Math.max(targetGravHatch, e.gravHatchAnim - 0.048f);
             }
 
             if (e.handActionTicks > 0) {
