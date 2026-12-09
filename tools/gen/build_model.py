@@ -275,11 +275,13 @@ class ModelBuilder:
             is_base = (idx == 0)
             ey0 = y0 if is_base else y0 + 0.06
             ey1 = y1 if is_base else y1 - 0.06
-            if ey1 - ey0 < 0.26:
+            insets_ok = (ey1 - ey0 >= 0.26)
+            if not insets_ok:
                 ey0, ey1 = y0, y1
             rot = {"origin": [cx, (y0 + y1) * 0.5, cz], "axis": "y", "angle": ang} if not is_base else None
-            sk = {"up", "down"} if (not is_base or skip_caps) else None
-            em = {"up"} if (is_base and emissive_up and not skip_caps) else False
+            # Keep up/down caps on rotated prisms when inset by 0.06 px so cylinders are solid capped octagons with 0 z-fighting
+            sk = {"up", "down"} if (skip_caps or (not is_base and not insets_ok)) else None
+            em = {"up"} if (emissive_up and not skip_caps and (is_base or insets_ok)) else False
             fit = {"up"} if (is_base and fit_up and not skip_caps) else None
             self.add_box(
                 f"{name}_s{idx}",
@@ -1027,15 +1029,17 @@ def build_rear_mainframe(b: ModelBuilder) -> None:
     b.add_glow_strip("rear/beacon_l", 3.60, 13.94, 18.34, 6.80, 14.32, 18.78, "glow_primary", {"south", "up"})
     b.add_glow_strip("rear/beacon_r", 9.20, 13.94, 18.34, 12.40, 14.32, 18.78, "glow_primary", {"south", "up"})
 
-    # Rear top capacitor crown + 3 cylindrical capacitor cells + cross-beam linking twin towers
+    # Rear top capacitor crown + 3 symmetrical 2-tier capped octagonal capacitor cells + cross-beam linking twin towers
     b.add_chamfered_slab(
         "rear/crown_cap", 2.40, DECK_Y_PX, 15.42, 13.60, 15.70, 18.10,
-        "armor", {"up": "capacitor_bank", "default": "hull_center"},
+        "armor", {"up": "hull_center", "default": "hull_center"},
         bevel=0.25, cap_h=0.32, skip_bottom=True,
     )
     for idx, cap_x in enumerate((4.60, 8.00, 11.40)):
-        b.add_cylinder_y(f"rear/cap_cell_{idx}", cap_x, 15.70, 16.95, 16.45, 0.85,
-                         {"up": "copper", "default": "copper_collar"}, sides=8)
+        b.add_cylinder_y(f"rear/cap_cell_{idx}", cap_x, 15.70, 16.76, 16.22, 0.78,
+                         {"up": "deck_trim", "default": "copper_collar"}, sides=8)
+        b.add_cylinder_y(f"rear/cap_core_{idx}", cap_x, 16.22, 16.76, 16.54, 0.46,
+                         {"up": "glow_primary", "default": "copper"}, sides=8, emissive_up=True)
     b.add_box("rear/tower_bridge_beam", -1.90, 14.80, 15.55, 17.90, 15.62, 16.45,
               {"up": "deck_trim", "default": "bulkhead"})
 
