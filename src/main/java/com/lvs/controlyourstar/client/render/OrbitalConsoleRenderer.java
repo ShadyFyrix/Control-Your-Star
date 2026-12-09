@@ -198,7 +198,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                         activeRemoteOk, activeArmed, timeSec, fanAngle, powerUp
                 );
             }
-            renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim);
+            renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim, packedLight);
             return;
         }
 
@@ -313,7 +313,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                     remoteLinked, armed, timeSec, fanAngle, powerUp
             );
         }
-        renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim);
+        renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim, packedLight);
     }
 
     private static void renderInteractiveArmIfActive(
@@ -323,7 +323,8 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
             ConsoleBasis basis,
             BlockPos pos,
             float partialTick,
-            SupercomputerAnimState.Entry anim
+            SupercomputerAnimState.Entry anim,
+            int packedLight
     ) {
         if (ClientLaunchCutscene.isPressPhaseActive()) {
             // Shot 1 (0..12t): only real LocalPlayer is visible lowering hand;
@@ -333,14 +334,20 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 boolean isGrav = SupercomputerAnimState.isActiveLaunchGravitia();
                 double btnU = isGrav ? ConsoleHubLayout.GRAV_U : ConsoleHubLayout.LAUNCH_U;
                 double btnV = isGrav ? ConsoleHubLayout.GRAV_V : ConsoleHubLayout.LAUNCH_V;
-                HubRenderHelper.drawLaunchCutscenePressArm(poseStack, buffer, refOrigin, basis, btnU, btnV, shot2Prog);
+                HubRenderHelper.drawLaunchCutscenePressArm(poseStack, buffer, refOrigin, basis, btnU, btnV, shot2Prog, packedLight);
             }
             return;
         }
         if (ConsoleHandRig.isActiveFor(pos)) {
-            ConsoleHandRig.HandPose pose = ConsoleHandRig.stepAndComputePose(pos, basis, refOrigin);
+            ConsoleHandRig.HandPose pose = ConsoleHandRig.stepAndComputePose(
+                    pos, basis, refOrigin,
+                    OrbitalConsoleScreen.getLiveCamEye(),
+                    OrbitalConsoleScreen.getLiveCamLook(),
+                    OrbitalConsoleScreen.getLiveCamFov(),
+                    OrbitalConsoleScreen.getLiveCamAspect()
+            );
             if (pose != null) {
-                HubRenderHelper.drawArticulatedPlayerArms(poseStack, buffer, basis, pose);
+                HubRenderHelper.drawArticulatedPlayerArms(poseStack, buffer, basis, pose, packedLight);
             }
             return;
         }
@@ -380,7 +387,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 targetV = ConsoleHubLayout.LAUNCH_V;
             }
         }
-        HubRenderHelper.drawInteractivePlayerArm(poseStack, buffer, refOrigin, basis, targetU, targetV, targetY, handProg);
+        HubRenderHelper.drawInteractivePlayerArm(poseStack, buffer, refOrigin, basis, targetU, targetV, targetY, handProg, packedLight);
     }
 
     private static double smootherStep(double t) {
