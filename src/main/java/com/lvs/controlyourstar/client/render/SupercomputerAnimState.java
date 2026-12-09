@@ -31,7 +31,9 @@ public final class SupercomputerAnimState {
         PRESS_LAUNCH,
         PRESS_GRAVITIA,
         PRESS_ABORT,
-        PRESS_REAR_SWITCH
+        PRESS_REAR_SWITCH,
+        CHARGE_PLASMA,
+        TURN_JOG
     }
 
     public static final int DOCK_INSERT_MAX_TICKS = 36;
@@ -165,6 +167,42 @@ public final class SupercomputerAnimState {
         e.handAction = action;
         e.handActionDuration = Math.max(4, durationTicks);
         e.handActionTicks = e.prevHandActionTicks = e.handActionDuration;
+        forwardHandRigGesture(pos, e, action);
+    }
+
+    private static void forwardHandRigGesture(BlockPos pos, Entry e, HandAction action) {
+        double y = ConsoleHubLayout.DECK_Y + 0.05;
+        switch (action) {
+            case DOCK_INSERT, DOCK_REMOVE -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.DOCK_HANDLE,
+                    ConsoleHubLayout.DOCK_U, ConsoleHubLayout.DOCK_V, ConsoleHubLayout.DECK_Y + 0.04, true);
+            case CHARGE_PLASMA -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.PLASMA_CHARGE,
+                    ConsoleHubLayout.PLASMA_U, ConsoleHubLayout.PLASMA_V, ConsoleHubLayout.DECK_Y + 0.08, true);
+            case FLIP_SAFETY -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.FLIP_LEVER,
+                    ConsoleHubLayout.SAFE_U, ConsoleHubLayout.SAFE_V, ConsoleHubLayout.DECK_Y + 0.06, false);
+            case TURN_JOG -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.DIAL_TURN,
+                    ConsoleHubLayout.JOG_U, ConsoleHubLayout.JOG_V, ConsoleHubLayout.DECK_Y + 0.06, false);
+            case OPEN_GRAVITIA -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.TAP,
+                    ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, y, false);
+            case PRESS_GRAVITIA -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                    ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, y, false);
+            case PRESS_LAUNCH -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                    ConsoleHubLayout.LAUNCH_U, ConsoleHubLayout.LAUNCH_V, y, false);
+            case PRESS_ABORT -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                    ConsoleHubLayout.ABORT_U, ConsoleHubLayout.ABORT_V, ConsoleHubLayout.DECK_Y + 0.04, false);
+            case PRESS_REAR_SWITCH -> ConsoleHandRig.triggerGesture(
+                    pos, ConsoleHandRig.GestureKind.TAP,
+                    e.rearPressU, e.rearPressV, ConsoleHubLayout.DECK_Y + 0.06, e.rearPressU < -0.35);
+            default -> {
+            }
+        }
     }
 
     public static void triggerLaunchShockwave(BlockPos pos, boolean gravitia) {
@@ -192,6 +230,9 @@ public final class SupercomputerAnimState {
         }
         Entry e = getOrCreate(pos);
         e.keypadPressAnim = 1.0f;
+        ConsoleHandRig.triggerGesture(
+                pos, ConsoleHandRig.GestureKind.TAP,
+                ConsoleHubLayout.KEYPAD_U, ConsoleHubLayout.KEYPAD_V, ConsoleHubLayout.DECK_Y + 0.055, false);
     }
 
     public static void triggerRearSwitchPress(BlockPos pos, double uMid) {

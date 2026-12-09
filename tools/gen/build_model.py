@@ -824,40 +824,77 @@ def build_desk_right(b: ModelBuilder) -> None:
 
 
 def build_elbows(b: ModelBuilder) -> None:
-    """Articulated elbow bridges with cylindrical mechanical hinges & emissive instrument pods."""
-    for side_name, ox, oz, yaw, pod_tex, hinge_tex in (
-        ("left", LEFT_ELBOW_OX, LEFT_ELBOW_OZ, LEFT_ELBOW_YAW, "aux_gauges", "elbow_hinge"),
-        ("right", RIGHT_ELBOW_OX, RIGHT_ELBOW_OZ, RIGHT_ELBOW_YAW, "orbital_compass", "elbow_lock_r"),
+    """Seamless mitered elbow decks (0px overlap, 0% gap) with cylindrical hinges & instrument pods."""
+    for side_name, sgn, ox, oz, yaw, w_ox, w_oz, w_yaw, pod_tex, hinge_tex in (
+        ("left",  1.0, LEFT_ELBOW_OX,  LEFT_ELBOW_OZ,  LEFT_ELBOW_YAW,
+         LEFT_DESK_OX,  LEFT_DESK_OZ,  LEFT_DESK_YAW,  "aux_gauges",      "elbow_hinge"),
+        ("right", -1.0, RIGHT_ELBOW_OX, RIGHT_ELBOW_OZ, RIGHT_ELBOW_YAW,
+         RIGHT_DESK_OX, RIGHT_DESK_OZ, RIGHT_DESK_YAW, "orbital_compass", "elbow_lock_r"),
     ):
-        # Structural bridge keel + layered satin armor saddle
-        b.add_wing_box(f"elbow/{side_name}_bridge_keel", ox, oz, yaw,
-                       -0.145, 0.145, -0.22, 0.32, 12.80, 14.55,
-                       {"down": "bottom", "default": "keel_plate"})
-        b.add_wing_box(f"elbow/{side_name}_saddle", ox, oz, yaw,
-                       -0.155, 0.155, -0.10, 0.08, 13.70, 14.48,
-                       {"up": "hull_center", "default": "bulkhead"})
-        # Mechanical hinge knuckle seated cleanly recessed between Zone B and desk wings
+        def mx(a: float, c: float) -> tuple[float, float]:
+            if sgn > 0:
+                return a, c
+            return 16.0 - c, 16.0 - a
+
+        def wlx(a: float, c: float) -> tuple[float, float]:
+            if sgn > 0:
+                return a, c
+            return -c, -a
+
+        # Under-keel structural spine strictly inside the 45-deg wedge (zero overlap with center/wing keels)
+        kx0, kx1 = mx(16.02, 18.85)
+        b.add_box(f"elbow/{side_name}_under_keel", kx0, 12.80, 5.75, kx1, 13.60, 13.05,
+                  {"down": "bottom", "default": "keel_plate"})
+
+        # Layer 1 (0 deg, y=13.60..14.64): flush against desk_center (x=15.92 / 0.08) & tower base (z=13.09)
+        for part, ax0, ax1, az0, az1 in (
+            ("inner_rear_bridge", 15.92, 17.91, 13.09, 15.30),
+            ("inner_mid_deck",    15.92, 19.05,  5.60, 13.09),
+            ("inner_front_step",  15.92, 17.30,  3.85,  5.60),
+            ("inner_tip_step",    15.92, 16.28,  2.80,  3.85),
+            ("rear_tower_lip",    19.05, 22.41, 11.10, 13.09),
+        ):
+            bx0, bx1 = mx(ax0, ax1)
+            b.add_box(f"elbow/{side_name}_{part}", bx0, 13.60, az0, bx1, 14.64, az1,
+                      {"up": "hull_center", "down": "bottom", "default": "bulkhead"})
+
+        # Layer 2 (+-45 deg, y=13.70..14.54): flush against wing inner wall (lx=+-0.415), 0.10px Y step -> 0 z-fighting!
+        wa0, wa1 = wlx(0.415, 0.600)
+        b.add_wing_box(f"elbow/{side_name}_outer_wing_apron", w_ox, w_oz, w_yaw,
+                       wa0, wa1, -0.175, 0.380, 13.70, 14.54,
+                       {"up": "desk_matte", "down": "bottom", "default": "bulkhead"})
+        wf0, wf1 = wlx(0.415, 0.480)
+        b.add_wing_box(f"elbow/{side_name}_outer_front_apron", w_ox, w_oz, w_yaw,
+                       wf0, wf1, -0.300, -0.175, 13.70, 14.54,
+                       {"up": "desk_matte", "down": "bottom", "default": "bulkhead"})
+
+        # Layer 3 (+-22.5 deg, y=14.45..14.71): machined plinth bed carrying hinge & instrument pod (strictly inside wedge)
+        b.add_wing_box(f"elbow/{side_name}_center_plinth", ox, oz, yaw,
+                       -0.095, 0.095, -0.072, 0.330, 14.45, 14.71,
+                       {"up": "carbon", "default": "deck_trim"}, skip_faces={"down"})
+
+        # Mechanical hinge knuckle cleanly framed in front of gauge pod (zero clipping into center or wing decks!)
         b.add_wing_box(f"elbow/{side_name}_hinge_cap", ox, oz, yaw,
-                       -0.085, 0.085, -0.19, -0.03, 14.55, 14.88,
+                       -0.068, 0.068, -0.068, 0.060, 14.71, 15.03,
                        {"up": hinge_tex, "default": "brushed_metal"}, fit_faces={"up"}, skip_faces={"down"})
-        # World coordinates of hinge pivot at ly=-0.135:
+        # World coordinates of cylindrical axle drum centered under hinge_cap (ly=-0.004):
         rad = math.radians(yaw)
-        pivot_x = ox + (-0.135 * 16.0) * math.sin(rad)
-        pivot_z = oz + (-0.135 * 16.0) * math.cos(rad)
-        b.add_cylinder_y(f"elbow/{side_name}_axle_drum", pivot_x, 12.60, pivot_z, 14.54, 1.25,
+        pivot_x = ox + (-0.004 * 16.0) * math.sin(rad)
+        pivot_z = oz + (-0.004 * 16.0) * math.cos(rad)
+        b.add_cylinder_y(f"elbow/{side_name}_axle_drum", pivot_x, 12.60, pivot_z, 13.60, 1.05,
                          "copper_collar", sides=8, skip_caps=True)
 
         # Exact instrument pod centered at ly=+0.19, top y=15.56 px (100% check_alignment match!)
         b.add_wing_box(f"elbow/{side_name}_gauge_pod", ox, oz, yaw,
-                       -0.09, 0.09, 0.09, 0.29, 14.55, 15.56,
+                       -0.090, 0.090, 0.090, 0.290, 14.71, 15.56,
                        {"up": pod_tex, "default": "armor"},
                        fit_faces={"up"}, skip_faces={"down"}, emissive={"up"})
-        # Chamfered outer bezel cheek around gauge pod (strictly below 15.56 so dial is recessed!)
+        # Chamfered outer bezel skirt & rear copper retention bar (strictly below 15.56, 0px overlap)
         b.add_wing_box(f"elbow/{side_name}_pod_skirt", ox, oz, yaw,
-                       -0.112, 0.112, 0.072, 0.295, 14.55, 15.16,
+                       -0.104, 0.104, 0.076, 0.296, 14.71, 15.16,
                        {"up": "hull_center", "default": "rail_bevel"}, skip_faces={"down"})
         b.add_wing_box(f"elbow/{side_name}_pod_collar", ox, oz, yaw,
-                       -0.095, 0.095, 0.300, 0.342, 14.55, 15.42, "copper_collar", skip_faces={"down"})
+                       -0.090, 0.090, 0.296, 0.328, 14.71, 15.42, "copper_collar", skip_faces={"down"})
 
 
 def build_towers_and_emitters(b: ModelBuilder) -> None:

@@ -9,6 +9,7 @@ import com.lvs.controlyourstar.client.ClientRimulibIntegration;
 import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
 import com.lvs.controlyourstar.client.render.Console3DFeedRenderer;
+import com.lvs.controlyourstar.client.render.ConsoleHandRig;
 import com.lvs.controlyourstar.client.render.ConsoleHubLayout;
 import com.lvs.controlyourstar.client.render.ConsoleHubLayout.ConsoleBasis;
 import com.lvs.controlyourstar.client.render.ConsoleHubLayout.PanelHit;
@@ -304,6 +305,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 || ClientLaunchCutscene.isActive()
                 || CutsceneDirector.active()) {
             cancelExitGlide();
+            ConsoleHandRig.cancel();
             return null;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -412,16 +414,23 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         double lookPanY = Mth.lerp(tableWeight, 0.24, 0.42);
         double wingCurveBack = -Math.abs(parallaxX) * Mth.lerp(tableWeight, nonTableBack, 0.24);
 
+        screen.pushHandRigHoverContext(screenWeight);
+        double breathSec = nowMs * 0.001;
+        double camBreathY = Math.sin(breathSec * 1.65) * 0.0045 * introEase;
+        double camBreathV = Math.cos(breathSec * 1.15) * 0.0025 * introEase;
+        double reachLeanU = ConsoleHandRig.getCameraReachLeanU() * introEase;
+        double reachLeanV = ConsoleHandRig.getCameraReachLeanV() * introEase;
+
         Vec3 baseEye = ConsoleHubLayout.seatedEye(b).add(presetEye);
         Vec3 baseLook = ConsoleHubLayout.seatedLookTarget(b).add(presetLook);
         Vec3 targetEye = baseEye
-                .add(b.rightVec().scale(parallaxX * eyePanX))
-                .add(b.forwardVec().scale(wingCurveBack))
-                .add(0.0, -parallaxY * eyePanY + introArcLift - kick, 0.0);
+                .add(b.rightVec().scale(parallaxX * eyePanX + reachLeanU))
+                .add(b.forwardVec().scale(wingCurveBack + camBreathV + reachLeanV))
+                .add(0.0, -parallaxY * eyePanY + introArcLift + camBreathY - kick, 0.0);
         Vec3 targetLook = baseLook
-                .add(b.rightVec().scale(parallaxX * lookPanX))
+                .add(b.rightVec().scale(parallaxX * lookPanX + reachLeanU * 0.5))
                 .add(b.forwardVec().scale(wingCurveBack * 1.45))
-                .add(0.0, -parallaxY * lookPanY + kick * 0.65, 0.0);
+                .add(0.0, -parallaxY * lookPanY + camBreathY * 0.6 + kick * 0.65, 0.0);
 
         Vec3 curEye = stageStartEye.lerp(targetEye, introEase);
         Vec3 curLook = stageStartLook.lerp(targetLook, introEase);
@@ -508,9 +517,92 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             povPreset = PovPreset.TACTICAL;
             prevPovPreset = PovPreset.TACTICAL;
             povSwitchAtMs = 0L;
+            ConsoleHandRig.beginEnter(consolePos);
             playDeskSound(TssSounds.tableEnter(), 0.42f, 1.06f);
         }
         hasProjectionMatrix = false;
+    }
+
+    private void pushHandRigHoverContext(float screenWeight) {
+        if (consolePos == null || BlockPos.ZERO.equals(consolePos)) {
+            return;
+        }
+        double deckY = ConsoleHubLayout.DECK_Y + 0.05;
+        boolean hasHover = true;
+        boolean isPhysical = true;
+        boolean useLeft = false;
+        double u = 0.0;
+        double v = 0.0;
+        double y = deckY;
+        switch (hoverZone) {
+            case REMOTE_DOCK -> {
+                u = ConsoleHubLayout.DOCK_U;
+                v = ConsoleHubLayout.DOCK_V;
+                y = ConsoleHubLayout.DECK_Y + 0.04;
+                useLeft = true;
+            }
+            case PLASMA_CORE -> {
+                u = ConsoleHubLayout.PLASMA_U;
+                v = ConsoleHubLayout.PLASMA_V;
+                y = ConsoleHubLayout.DECK_Y + 0.08;
+                useLeft = true;
+            }
+            case SAFETY_COVER -> {
+                u = ConsoleHubLayout.SAFE_U;
+                v = ConsoleHubLayout.SAFE_V;
+                y = ConsoleHubLayout.DECK_Y + 0.06;
+            }
+            case LAUNCH_BTN -> {
+                u = ConsoleHubLayout.LAUNCH_U;
+                v = ConsoleHubLayout.LAUNCH_V;
+            }
+            case JOG_WHEEL -> {
+                u = ConsoleHubLayout.JOG_U;
+                v = ConsoleHubLayout.JOG_V;
+                y = ConsoleHubLayout.DECK_Y + 0.06;
+            }
+            case ABORT_BTN -> {
+                u = ConsoleHubLayout.ABORT_U;
+                v = ConsoleHubLayout.ABORT_V;
+                y = ConsoleHubLayout.DECK_Y + 0.04;
+            }
+            case KEYPAD_BTN -> {
+                u = ConsoleHubLayout.KEYPAD_U;
+                v = ConsoleHubLayout.KEYPAD_V;
+                y = ConsoleHubLayout.DECK_Y + 0.055;
+            }
+            case GRAVITIA_BTN -> {
+                u = ConsoleHubLayout.GRAV_U;
+                v = ConsoleHubLayout.GRAV_V;
+            }
+            case REAR_MODE_BTN, REAR_BREAK_BTN, REAR_ERASE_BTN, REAR_FILMS_BTN, REAR_CINEMA_BTN, REAR_SATCAM_BTN -> {
+                int idx = getHoveredRearIndex();
+                if (idx >= 0) {
+                    double[] uv = ConsoleHubLayout.rearSwitchWorldUV(idx);
+                    u = uv[0];
+                    v = uv[1];
+                    y = ConsoleHubLayout.DECK_Y + 0.06;
+                    useLeft = u < -0.35;
+                } else {
+                    hasHover = false;
+                }
+            }
+            case SKILL_KEY, LEFT_WING_BG -> {
+                isPhysical = false;
+                useLeft = true;
+                u = -0.68;
+                v = -0.34;
+            }
+            case NONE -> hasHover = false;
+            default -> {
+                // Center Hub or Right Wing holographic interaction
+                isPhysical = false;
+                useLeft = false;
+                u = (hoverZone == HoverZone.VIEWPORT || hoverZone.name().startsWith("PAD_")) ? 0.15 : 0.64;
+                v = -0.34;
+            }
+        }
+        ConsoleHandRig.observeContext(consolePos, hasHover, u, v, y, isPhysical, useLeft, screenWeight, parallaxX);
     }
 
     private void cleanupClientState() {
@@ -527,7 +619,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 exitStartFov = lastStagedFov;
                 exitStartRoll = lastStagedRoll;
                 exitStartMs = System.currentTimeMillis();
+                ConsoleHandRig.beginExit(consolePos);
                 playDeskSound(TssSounds.tableExit(), 0.40f, 0.96f);
+            } else {
+                ConsoleHandRig.cancel();
             }
         }
         omegaAuth.reset();
@@ -2119,6 +2214,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 return true;
             }
             case PLASMA_CORE -> {
+                SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.CHARGE_PLASMA, 14);
                 long now = System.currentTimeMillis();
                 if (omegaAuth.isAwaitingPlasma(now)) {
                     OmegaAuthProtocol.StepResult res = omegaAuth.triggerPlasmaOvercharge(now);
@@ -2205,6 +2301,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                     ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_step_plasma"));
                     return true;
                 }
+                SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.TURN_JOG, 14);
                 openModal(ModalMode.EDIT_POWER, Float.toString(power));
                 playDeskSound(TssSounds.uiClick(), 0.55f, 1.3f);
                 return true;
@@ -2929,7 +3026,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private void completeOmegaJogStep(long now) {
         OmegaAuthProtocol.StepResult res = omegaAuth.triggerJogCalibrate(now);
         if (res == OmegaAuthProtocol.StepResult.UNSEALED) {
-            SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 16);
+            SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.TURN_JOG, 16);
             SupercomputerAnimState.spawnGravitiaBurst(consolePos);
             playDeskSound(TssSounds.omegaUnseal(), 0.95f, 1.0f);
             playDeskSound(TssSounds.omegaAssemble(), 0.82f, 1.04f);
