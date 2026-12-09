@@ -38,7 +38,7 @@ class OmegaAndGravitiaTest {
         auth.startSequence(t0);
         assertTrue(auth.isAwaitingPlasma(t0));
         assertFalse(auth.isUnsealed(t0));
-        assertEquals(0.30f, OmegaAuthProtocol.targetHatchOpenForStage(auth.stage()), 1.0e-5f);
+        assertEquals(0.00f, OmegaAuthProtocol.targetHatchOpenForStage(auth.stage()), 1.0e-5f);
 
         // Skipping Plasma and touching Jog out-of-order returns WRONG_STEP and keeps stage 1
         assertEquals(OmegaAuthProtocol.StepResult.WRONG_STEP, auth.triggerJogCalibrate(t0 + 200));
@@ -48,7 +48,7 @@ class OmegaAndGravitiaTest {
         assertEquals(OmegaAuthProtocol.StepResult.ADVANCED_TO_JOG, auth.triggerPlasmaOvercharge(t0 + 500));
         assertTrue(auth.isAwaitingJog(t0 + 500));
         assertEquals(1, auth.completedPrepSteps());
-        assertEquals(0.65f, OmegaAuthProtocol.targetHatchOpenForStage(auth.stage()), 1.0e-5f);
+        assertEquals(0.00f, OmegaAuthProtocol.targetHatchOpenForStage(auth.stage()), 1.0e-5f);
 
         // Step 2: Calibrate Main Jog Dial -> Vault UNSEALS
         assertEquals(OmegaAuthProtocol.StepResult.UNSEALED, auth.triggerJogCalibrate(t0 + 1000));

@@ -34,8 +34,8 @@ public final class SupercomputerAnimState {
         PRESS_REAR_SWITCH
     }
 
-    public static final int DOCK_INSERT_MAX_TICKS = 28;
-    public static final int DOCK_EJECT_MAX_TICKS = 20;
+    public static final int DOCK_INSERT_MAX_TICKS = 36;
+    public static final int DOCK_EJECT_MAX_TICKS = 26;
 
     public static final class Entry {
         public boolean initializedLink = false;
@@ -237,8 +237,9 @@ public final class SupercomputerAnimState {
     }
 
     public static float lerpDockBayEased(Entry e, float partialTick) {
-        float raw = lerpDockBayOpen(e, partialTick);
-        return (float) Mth.clamp(ConsoleMotion.easeOutBack(raw), 0.0, 1.08);
+        // HubRenderHelper already applies smootherStep to both the blast-gate doors and elevator lift,
+        // so returning the steady motorized linear scalar avoids triple-stacked snap-open acceleration.
+        return lerpDockBayOpen(e, partialTick);
     }
 
     public static float lerpPowerUp(Entry e, float partialTick) {
@@ -430,16 +431,18 @@ public final class SupercomputerAnimState {
             e.fanAngle = (e.fanAngle + fanSpeed) % Mth.TWO_PI;
 
             float targetDock = e.lastRemoteLinked ? 1.0f : 0.0f;
-            e.dockAnim += (targetDock - e.dockAnim) * 0.16f;
-            if (Math.abs(targetDock - e.dockAnim) < 0.002f) {
-                e.dockAnim = targetDock;
+            if (e.dockAnim < targetDock) {
+                e.dockAnim = Math.min(targetDock, e.dockAnim + 0.055f);
+            } else if (e.dockAnim > targetDock) {
+                e.dockAnim = Math.max(targetDock, e.dockAnim - 0.055f);
             }
 
             boolean wantBayOpen = e.ctxDockHovered || e.lastRemoteLinked || e.dockInsertTimer > 0 || e.dockEjectTimer > 0;
             float targetBay = wantBayOpen ? 1.0f : 0.0f;
-            e.dockBayOpen += (targetBay - e.dockBayOpen) * 0.22f;
-            if (Math.abs(targetBay - e.dockBayOpen) < 0.002f) {
-                e.dockBayOpen = targetBay;
+            if (e.dockBayOpen < targetBay) {
+                e.dockBayOpen = Math.min(targetBay, e.dockBayOpen + 0.036f);
+            } else if (e.dockBayOpen > targetBay) {
+                e.dockBayOpen = Math.max(targetBay, e.dockBayOpen - 0.032f);
             }
 
             if (e.dockInsertTimer > 0) {
@@ -463,16 +466,13 @@ public final class SupercomputerAnimState {
                 targetGravHatch = 0.0f;
             } else if (e.ctxOmegaStep >= OmegaAuthProtocol.STAGE_UNSEALED || e.ctxGravPending || activeLaunchIsGravitia) {
                 targetGravHatch = 1.0f;
-            } else if (e.ctxOmegaStep > OmegaAuthProtocol.STAGE_IDLE) {
-                targetGravHatch = OmegaAuthProtocol.targetHatchOpenForStage(e.ctxOmegaStep);
-            } else if (e.ctxGravHovered) {
-                targetGravHatch = 0.14f;
             } else {
-                targetGravHatch = 0.0f;
+                targetGravHatch = OmegaAuthProtocol.targetHatchOpenForStage(e.ctxOmegaStep);
             }
-            e.gravHatchAnim += (targetGravHatch - e.gravHatchAnim) * 0.16f;
-            if (Math.abs(targetGravHatch - e.gravHatchAnim) < 0.002f) {
-                e.gravHatchAnim = targetGravHatch;
+            if (e.gravHatchAnim < targetGravHatch) {
+                e.gravHatchAnim = Math.min(targetGravHatch, e.gravHatchAnim + 0.042f);
+            } else if (e.gravHatchAnim > targetGravHatch) {
+                e.gravHatchAnim = Math.max(targetGravHatch, e.gravHatchAnim - 0.048f);
             }
 
             if (e.handActionTicks > 0) {

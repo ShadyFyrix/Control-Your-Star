@@ -4,9 +4,9 @@ package com.lvs.controlyourstar.cutscene;
  * Pure multi-step physical hardware interlock protocol for SS-06 Gravitia (zero number typing, zero holding):
  * <ol>
  *   <li>Safety Interlock Lever must be manually flipped to ARMED (no auto-arm).</li>
- *   <li>Click Gravitia Vault to initiate Omega Sequence (Stage 1: blast doors crack open 30%).</li>
- *   <li>Click the Quantum Plasma Core (Left Wing) to overcharge power routing (Stage 2: doors open 65%).</li>
- *   <li>Click/Scroll the Main Jog Dial (Center Deck) to calibrate gravitational phase (Stage 3: UNSEALED 100%, 12s window).</li>
+ *   <li>Click Gravitia Vault to initiate Omega Sequence (Stage 1: blast doors stay sealed while Plasma Core charges).</li>
+ *   <li>Click the Quantum Plasma Core (Left Wing) to overcharge power routing (Stage 2: blast doors stay sealed while calibrating Jog Dial).</li>
+ *   <li>Click/Scroll the Main Jog Dial (Center Deck) to calibrate gravitational phase (Stage 3: UNSEALED — blast doors slide 100% open, 12s window).</li>
  *   <li>Single click on the unsealed Gravitia Core / Launch button ignites SS-06 Gravitia immediately.</li>
  * </ol>
  */
@@ -121,12 +121,7 @@ public final class OmegaAuthProtocol {
     }
 
     public static float targetHatchOpenForStage(int stage) {
-        return switch (stage) {
-            case STAGE_PLASMA_OVERCHARGE -> 0.30f;
-            case STAGE_JOG_CALIBRATE -> 0.65f;
-            case STAGE_UNSEALED -> 1.00f;
-            default -> 0.00f;
-        };
+        return stage >= STAGE_UNSEALED ? 1.00f : 0.00f;
     }
 
     public static long silentSuppressionDurationMs(boolean isGravitia) {

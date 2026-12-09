@@ -20,9 +20,9 @@
   - Replaced thick opaque square hover borders across the desk with sleek aerospace corner L-brackets that pulse gold/violet on the active Omega step hardware.
 - **4-Step Physical Hardware SS-06 Gravitia Omega Protocol (No Number Input, No Hold-to-Charge)**:
   - Step 1: Manually flip the physical **Safety Interlock Lever** to `ARMED` (no auto-arming for Gravitia).
-  - Step 2: Click the **SS-06 Gravitia Vault** to initiate Omega Sequence (blast doors crack open 30%).
-  - Step 3: Click the physical **Quantum Plasma Core** on the Left Wing to overcharge containment (blast doors open 65%).
-  - Step 4: Click or scroll the physical **Main Jog Dial** on the Center Deck to calibrate gravity lock — vault doors retract 100%, Singularity Core rises for 12s, and 1 single click ignites SS-06 Gravitia immediately (plus matching 3-button tactile overlay in SAT CAM).
+  - Step 2: Click the **SS-06 Gravitia Vault** to initiate Omega Sequence (vault doors stay sealed).
+  - Step 3: Click the physical **Quantum Plasma Core** on the Left Wing to overcharge containment (vault doors stay sealed).
+  - Step 4: Click or scroll the physical **Main Jog Dial** on the Center Deck to calibrate gravity lock — only now do the armored blast doors smoothly slide 100% open (~1.2s) and the Singularity Core rises for 12s; 1 single click ignites SS-06 Gravitia immediately (plus matching 3-button tactile overlay in SAT CAM).
 
 ## v1.0.0 — Initial Public Release
 - **Orbital Command Console Block & 3D Station**:
