@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -55,8 +55,8 @@ public abstract class LevelRendererPipMixin {
 
     @Unique
     private static final boolean CYS_HAS_EMBEDDIUM =
-            net.minecraftforge.fml.ModList.get().isLoaded("embeddium")
-                    || net.minecraftforge.fml.ModList.get().isLoaded("rubidium");
+            net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("embeddium")
+                    || net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("rubidium");
 
     @Inject(method = "setupRender", at = @At("TAIL"))
     private void cys$satCamEnsureVisibleChunks(

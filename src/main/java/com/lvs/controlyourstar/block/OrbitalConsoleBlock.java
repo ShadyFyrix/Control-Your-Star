@@ -33,7 +33,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
@@ -127,7 +126,7 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
             if (OrbitalCameraManager.isActive(serverPlayer.getUUID())) {
                 OrbitalCameraManager.exit(serverPlayer, true);
             }
-            NetworkHooks.openScreen(serverPlayer, console, console.getBlockPos());
+            serverPlayer.openMenu(console);
             ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(console, serverPlayer));
         }
         return InteractionResult.CONSUME;

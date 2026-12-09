@@ -10,13 +10,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public record S2CConsoleSyncPacket(
         BlockPos pos,
@@ -286,9 +282,7 @@ public record S2CConsoleSyncPacket(
         );
     }
 
-    public static void handle(S2CConsoleSyncPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleSync(msg)));
-        ctx.setPacketHandled(true);
+    public static void handle(S2CConsoleSyncPacket msg) {
+        ClientPacketHandler.handleSync(msg);
     }
 }

@@ -4,9 +4,7 @@ import com.lvs.controlyourstar.camera.OrbitalCameraManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SSatelliteCameraPacket(
         Action action,
@@ -60,10 +58,8 @@ public record C2SSatelliteCameraPacket(
         );
     }
 
-    public static void handle(C2SSatelliteCameraPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            ServerPlayer player = ctx.getSender();
+    public static void handle(C2SSatelliteCameraPacket msg, ServerPlayer sender) {
+        ServerPlayer player = sender;
             if (player == null) {
                 return;
             }
@@ -86,7 +82,5 @@ public record C2SSatelliteCameraPacket(
                 );
                 case EXIT -> OrbitalCameraManager.exit(player, true);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

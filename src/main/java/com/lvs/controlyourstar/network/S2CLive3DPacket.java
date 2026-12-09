@@ -5,13 +5,9 @@ import com.lvs.controlyourstar.client.ClientPacketHandler;
 import com.lvs.controlyourstar.map.ServerLive3DScanner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public record S2CLive3DPacket(
         BlockPos consolePos,
@@ -105,15 +101,11 @@ public record S2CLive3DPacket(
         return new S2CLive3DPacket(pos, centerX, minY, baseY, centerZ, palette, voxels, entities);
     }
 
-    public static void handle(S2CLive3DPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
+    public static void handle(S2CLive3DPacket pkt) {
             try {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleLive3D(pkt));
+                ClientPacketHandler.handleLive3D(pkt);
             } catch (Throwable t) {
                 ControlYourStar.LOGGER.error("Error handling S2CLive3DPacket for {}", pkt.consolePos, t);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

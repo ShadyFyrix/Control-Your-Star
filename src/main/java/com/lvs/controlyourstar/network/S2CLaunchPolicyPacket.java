@@ -3,11 +3,7 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import com.lvs.controlyourstar.config.ModConfig;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record S2CLaunchPolicyPacket(
         int cooldownSeconds,
@@ -52,9 +48,7 @@ public record S2CLaunchPolicyPacket(
         );
     }
 
-    public static void handle(S2CLaunchPolicyPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleLaunchPolicy(msg)));
-        ctx.setPacketHandled(true);
+    public static void handle(S2CLaunchPolicyPacket msg) {
+        ClientPacketHandler.handleLaunchPolicy(msg);
     }
 }

@@ -6,9 +6,7 @@ import com.lvs.controlyourstar.map.ServerMapScanner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SRequestMapTilePacket(BlockPos consolePos, int centerX, int centerZ, int scale, boolean liveRecon) {
     public static void encode(C2SRequestMapTilePacket msg, FriendlyByteBuf buf) {
@@ -29,11 +27,9 @@ public record C2SRequestMapTilePacket(BlockPos consolePos, int centerX, int cent
         );
     }
 
-    public static void handle(C2SRequestMapTilePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
+    public static void handle(C2SRequestMapTilePacket msg, ServerPlayer sender) {
             try {
-                ServerPlayer player = ctx.getSender();
+        ServerPlayer player = sender;
                 if (player == null || player.hasDisconnected() || !player.isAlive()) {
                     return;
                 }
@@ -50,7 +46,5 @@ public record C2SRequestMapTilePacket(BlockPos consolePos, int centerX, int cent
             } catch (Throwable t) {
                 ControlYourStar.LOGGER.error("Error handling C2SRequestMapTilePacket for {}", msg.consolePos, t);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

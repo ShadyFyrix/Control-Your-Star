@@ -8,9 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SRequestLive3DPacket(BlockPos consolePos, int centerX, int centerZ) {
     public static void encode(C2SRequestLive3DPacket pkt, FriendlyByteBuf buf) {
@@ -23,11 +21,9 @@ public record C2SRequestLive3DPacket(BlockPos consolePos, int centerX, int cente
         return new C2SRequestLive3DPacket(buf.readBlockPos(), buf.readInt(), buf.readInt());
     }
 
-    public static void handle(C2SRequestLive3DPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
+    public static void handle(C2SRequestLive3DPacket pkt, ServerPlayer sender) {
             try {
-                ServerPlayer player = ctx.getSender();
+        ServerPlayer player = sender;
                 if (player == null) {
                     return;
                 }
@@ -48,7 +44,5 @@ public record C2SRequestLive3DPacket(BlockPos consolePos, int centerX, int cente
             } catch (Throwable t) {
                 ControlYourStar.LOGGER.error("Error handling C2SRequestLive3DPacket for {}", pkt.consolePos, t);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

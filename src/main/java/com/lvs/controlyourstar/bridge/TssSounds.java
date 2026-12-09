@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -40,7 +40,7 @@ public final class TssSounds {
     }
 
     public static @Nullable SoundEvent resolve(ResourceLocation id) {
-        return ForgeRegistries.SOUND_EVENTS.getValue(id);
+        return BuiltInRegistries.SOUND_EVENT.get(id);
     }
 
     public static @Nullable SoundEvent uiClick() {

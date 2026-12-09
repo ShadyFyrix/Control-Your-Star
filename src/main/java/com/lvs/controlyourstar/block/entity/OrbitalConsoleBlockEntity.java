@@ -11,10 +11,10 @@ import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
 import com.lvs.controlyourstar.registry.ModRegistry;
-import cyou.rimuru.rimulib.mc1201.api.SkillApi;
-import cyou.rimuru.rimulib.mc1201.skill.Power;
-import cyou.rimuru.rimulib.mc1201.skill.Skill;
-import cyou.rimuru.rimulib.mc1201.skill.Tuning;
+import cyou.rimuru.rimulib.api.SkillApi;
+import cyou.rimuru.rimulib.skill.Power;
+import cyou.rimuru.rimulib.skill.Skill;
+import cyou.rimuru.rimulib.skill.Tuning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -34,7 +34,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.items.ItemStackHandler;
+import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.SimpleContainer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,28 +44,70 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvider {
+public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedScreenHandlerFactory {
     public static final int MAX_WAYPOINTS = 32;
     public static final int MAX_LOGS = 10;
 
-    private final ItemStackHandler remoteInventory = new ItemStackHandler(1) {
+    public static final class RemoteSlotInventory extends SimpleContainer {
+        private final Runnable onChange;
+
+        public RemoteSlotInventory(Runnable onChange) {
+            super(1);
+            this.onChange = onChange;
+        }
+
+        public ItemStack getStackInSlot(int slot) { return getItem(slot); }
+
+        public void setStackInSlot(int slot, ItemStack stack) {
+            setItem(slot, stack == null ? ItemStack.EMPTY : stack);
+        }
+
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            ItemStack cur = getItem(slot);
+            if (cur.isEmpty() || amount <= 0) return ItemStack.EMPTY;
+            int take = Math.min(amount, cur.getCount());
+            if (simulate) return cur.copyWithCount(take);
+            return removeItem(slot, take);
+        }
+
+        public CompoundTag serializeNBT() {
+            CompoundTag out = new CompoundTag();
+            ItemStack s = getItem(0);
+            if (!s.isEmpty()) out.put("Item", s.save(new CompoundTag()));
+            return out;
+        }
+
+        public void deserializeNBT(CompoundTag tag) {
+            if (tag != null && tag.contains("Item")) {
+                setItem(0, ItemStack.of(tag.getCompound("Item")));
+            } else if (tag != null && tag.contains("Items", Tag.TAG_LIST)) {
+                ListTag list = tag.getList("Items", Tag.TAG_COMPOUND);
+                setItem(0, list.isEmpty() ? ItemStack.EMPTY : ItemStack.of(list.getCompound(0)));
+            } else {
+                setItem(0, ItemStack.EMPTY);
+            }
+        }
+
         @Override
-        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
+        public boolean canPlaceItem(int slot, ItemStack stack) {
             return TssBridge.isStellarRemote(stack);
         }
 
         @Override
-        public int getSlotLimit(int slot) {
-            return 1;
-        }
+        public int getMaxStackSize() { return 1; }
 
         @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
-            syncBlockState();
-            syncToClients();
+        public void setChanged() {
+            super.setChanged();
+            if (onChange != null) onChange.run();
         }
-    };
+    }
+
+    private final RemoteSlotInventory remoteInventory = new RemoteSlotInventory(() -> {
+        setChanged();
+        syncBlockState();
+        syncToClients();
+    });
 
     private int targetX;
     private int targetY = 64;
@@ -151,8 +195,8 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     @Override
-    public void onLoad() {
-        super.onLoad();
+    public void setLevel(net.minecraft.world.level.Level level) {
+        super.setLevel(level);
         if (level != null && !level.isClientSide) {
             boolean dirty = false;
             if (!initializedCoords) {
@@ -172,12 +216,11 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
         }
     }
 
-    @Override
     public AABB getRenderBoundingBox() {
         return new AABB(worldPosition).inflate(2.2, 2.2, 2.2);
     }
 
-    public ItemStackHandler getRemoteInventory() {
+    public RemoteSlotInventory getRemoteInventory() {
         return remoteInventory;
     }
 
@@ -478,6 +521,11 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     @Override
     public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void writeScreenOpeningData(ServerPlayer player, FriendlyByteBuf buf) {
+        buf.writeBlockPos(this.worldPosition);
     }
 
     @Override

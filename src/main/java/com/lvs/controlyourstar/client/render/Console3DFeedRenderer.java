@@ -36,7 +36,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.model.data.ModelData;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -436,9 +435,7 @@ public final class Console3DFeedRenderer {
                             blockPose,
                             IMMEDIATE_SOURCE,
                             LightTexture.FULL_BRIGHT,
-                            OverlayTexture.NO_OVERLAY,
-                            ModelData.EMPTY,
-                            null
+                            OverlayTexture.NO_OVERLAY
                     );
                 } catch (Throwable blockErr) {
                     if (LOGGED_RENDER_FAILURES.add(st.getBlock())) {

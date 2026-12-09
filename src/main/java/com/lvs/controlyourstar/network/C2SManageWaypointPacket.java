@@ -6,9 +6,7 @@ import com.lvs.controlyourstar.data.SavedWaypoint;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SManageWaypointPacket(BlockPos pos, Action action, SavedWaypoint waypoint) {
     public enum Action {
@@ -31,10 +29,8 @@ public record C2SManageWaypointPacket(BlockPos pos, Action action, SavedWaypoint
         );
     }
 
-    public static void handle(C2SManageWaypointPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            ServerPlayer player = ctx.getSender();
+    public static void handle(C2SManageWaypointPacket msg, ServerPlayer sender) {
+        ServerPlayer player = sender;
             if (player == null) return;
             if (player.distanceToSqr(msg.pos.getX() + 0.5, msg.pos.getY() + 0.5, msg.pos.getZ() + 0.5) > OrbitalConsoleBlock.MAX_INTERACT_DIST_SQ) return;
             if (player.level().getBlockEntity(msg.pos) instanceof OrbitalConsoleBlockEntity console) {
@@ -57,7 +53,5 @@ public record C2SManageWaypointPacket(BlockPos pos, Action action, SavedWaypoint
                 }
                 ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

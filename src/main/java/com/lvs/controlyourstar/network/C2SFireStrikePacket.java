@@ -7,9 +7,7 @@ import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SFireStrikePacket(
         BlockPos pos,
@@ -36,11 +34,9 @@ public record C2SFireStrikePacket(
         );
     }
 
-    public static void handle(C2SFireStrikePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
+    public static void handle(C2SFireStrikePacket msg, ServerPlayer sender) {
             try {
-                ServerPlayer player = ctx.getSender();
+        ServerPlayer player = sender;
                 if (player == null || player.hasDisconnected() || !player.isAlive()) {
                     return;
                 }
@@ -62,7 +58,5 @@ public record C2SFireStrikePacket(
             } catch (Throwable t) {
                 ControlYourStar.LOGGER.error("Error handling C2SFireStrikePacket at {}", msg.pos, t);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

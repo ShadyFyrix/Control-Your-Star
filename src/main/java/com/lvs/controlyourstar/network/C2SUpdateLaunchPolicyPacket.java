@@ -6,9 +6,7 @@ import com.lvs.controlyourstar.config.ModConfig;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SUpdateLaunchPolicyPacket(
         int cooldownSeconds,
@@ -35,10 +33,8 @@ public record C2SUpdateLaunchPolicyPacket(
         );
     }
 
-    public static void handle(C2SUpdateLaunchPolicyPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            ServerPlayer player = ctx.getSender();
+    public static void handle(C2SUpdateLaunchPolicyPacket msg, ServerPlayer sender) {
+        ServerPlayer player = sender;
             if (player == null) {
                 return;
             }
@@ -66,9 +62,7 @@ public record C2SUpdateLaunchPolicyPacket(
             ModConfig.BLOCK_WHILE_STRIKE_ACTIVE.set(msg.blockWhileStrikeActive);
             ModConfig.APPLY_COOLDOWN_IN_CREATIVE.set(msg.applyInCreative);
             try {
-                if (ModConfig.SERVER_SPEC.isLoaded()) {
-                    ModConfig.SERVER_SPEC.save();
-                }
+                ModConfig.save();
             } catch (Throwable t) {
                 ControlYourStar.LOGGER.warn("Failed to persist launch policy config immediately: {}", t.getMessage());
             }
@@ -90,7 +84,5 @@ public record C2SUpdateLaunchPolicyPacket(
                     }
                 }
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

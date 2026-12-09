@@ -14,13 +14,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "cyou.rimuru.shootingstardemo.mc1201.i11i1ii111", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.lii11i1li", remap = false)
 public final class StrikeTargetMixin {
     @Inject(
             method = "liiillli1l(Lnet/minecraft/server/level/ServerPlayer;DD)Lnet/minecraft/world/phys/Vec3;",
             at = @At("HEAD"),
-            cancellable = true,
-            remap = false
+            cancellable = true
     )
     private static void controlYourStar$overrideTarget(
             ServerPlayer player,
@@ -29,14 +28,11 @@ public final class StrikeTargetMixin {
             CallbackInfoReturnable<Vec3> cir
     ) {
         RemoteCastContext.TargetOverride override = RemoteCastContext.current();
-        if (override == null) {
-            return;
-        }
+        if (override == null) return;
         if (!override.autoSurfaceY()) {
             cir.setReturnValue(new Vec3(override.x(), override.y(), override.z()));
             return;
         }
-
         ServerLevel level = player.serverLevel();
         int bx = Mth.floor(override.x());
         int bz = Mth.floor(override.z());
@@ -46,9 +42,7 @@ public final class StrikeTargetMixin {
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         while (y > level.getMinBuildHeight()) {
             cursor.set(bx, y - 1, bz);
-            if (type.isOpaque().test(chunk.getBlockState(cursor))) {
-                break;
-            }
+            if (type.isOpaque().test(chunk.getBlockState(cursor))) break;
             y--;
         }
         cir.setReturnValue(new Vec3(override.x(), y, override.z()));

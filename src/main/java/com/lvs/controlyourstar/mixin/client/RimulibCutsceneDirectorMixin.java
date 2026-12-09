@@ -1,8 +1,8 @@
 package com.lvs.controlyourstar.mixin.client;
 
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
-import cyou.rimuru.rimulib.mc1201.client.cinematic.Cutscene;
-import cyou.rimuru.rimulib.mc1201.client.cinematic.CutsceneDirector;
+import cyou.rimuru.rimulib.client.cinematic.Cutscene;
+import cyou.rimuru.rimulib.client.cinematic.CutsceneDirector;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

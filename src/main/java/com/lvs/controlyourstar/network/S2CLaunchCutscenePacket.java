@@ -3,11 +3,7 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record S2CLaunchCutscenePacket(
         Phase phase,
@@ -75,9 +71,7 @@ public record S2CLaunchCutscenePacket(
         );
     }
 
-    public static void handle(S2CLaunchCutscenePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleLaunchCutscene(msg)));
-        ctx.setPacketHandled(true);
+    public static void handle(S2CLaunchCutscenePacket msg) {
+        ClientPacketHandler.handleLaunchCutscene(msg);
     }
 }

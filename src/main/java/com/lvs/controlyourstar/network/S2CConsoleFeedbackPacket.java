@@ -2,11 +2,7 @@ package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record S2CConsoleFeedbackPacket(boolean success, String messageKey, String arg, int durationTicks) {
     public static void encode(S2CConsoleFeedbackPacket msg, FriendlyByteBuf buf) {
@@ -25,9 +21,7 @@ public record S2CConsoleFeedbackPacket(boolean success, String messageKey, Strin
         );
     }
 
-    public static void handle(S2CConsoleFeedbackPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleFeedback(msg)));
-        ctx.setPacketHandled(true);
+    public static void handle(S2CConsoleFeedbackPacket msg) {
+        ClientPacketHandler.handleFeedback(msg);
     }
 }

@@ -1,8 +1,8 @@
 package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.ControlYourStar;
-import cyou.rimuru.rimulib.mc1201.api.NetApi;
-import cyou.rimuru.rimulib.mc1201.net.RimuPacket;
+import cyou.rimuru.rimulib.api.NetApi;
+import cyou.rimuru.rimulib.net.RimuPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;

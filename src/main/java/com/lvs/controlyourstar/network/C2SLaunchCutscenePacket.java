@@ -4,9 +4,7 @@ import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record C2SLaunchCutscenePacket(
         Action action,
@@ -54,10 +52,8 @@ public record C2SLaunchCutscenePacket(
         );
     }
 
-    public static void handle(C2SLaunchCutscenePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            ServerPlayer player = ctx.getSender();
+    public static void handle(C2SLaunchCutscenePacket msg, ServerPlayer sender) {
+        ServerPlayer player = sender;
             if (player == null) {
                 return;
             }
@@ -66,7 +62,5 @@ public record C2SLaunchCutscenePacket(
                 case START_AFTERMATH -> LaunchCutsceneManager.beginAftermathFromClient(player);
                 case EXIT -> LaunchCutsceneManager.finish(player, true);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

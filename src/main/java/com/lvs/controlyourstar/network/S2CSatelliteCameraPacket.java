@@ -3,11 +3,7 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 public record S2CSatelliteCameraPacket(
         boolean active,
@@ -44,9 +40,7 @@ public record S2CSatelliteCameraPacket(
         );
     }
 
-    public static void handle(S2CSatelliteCameraPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleSatelliteCamera(msg)));
-        ctx.setPacketHandled(true);
+    public static void handle(S2CSatelliteCameraPacket msg) {
+        ClientPacketHandler.handleSatelliteCamera(msg);
     }
 }

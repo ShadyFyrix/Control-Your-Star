@@ -7,16 +7,16 @@ import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import com.lvs.controlyourstar.map.WardRadarMath;
 import com.lvs.controlyourstar.network.S2CMapTilePacket;
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.mc1201.api.SkillApi;
-import cyou.rimuru.rimulib.mc1201.api.WardApi;
-import cyou.rimuru.rimulib.mc1201.bulwark.Bulwark;
-import cyou.rimuru.rimulib.mc1201.bulwark.Shape;
-import cyou.rimuru.rimulib.mc1201.bulwark.Threat;
-import cyou.rimuru.rimulib.mc1201.bulwark.Ward;
-import cyou.rimuru.rimulib.mc1201.skill.Power;
-import cyou.rimuru.rimulib.mc1201.skill.Skill;
-import cyou.rimuru.rimulib.mc1201.skill.SkillSet;
-import cyou.rimuru.rimulib.mc1201.skill.Tuning;
+import cyou.rimuru.rimulib.api.SkillApi;
+import cyou.rimuru.rimulib.api.WardApi;
+import cyou.rimuru.rimulib.bulwark.Bulwark;
+import cyou.rimuru.rimulib.bulwark.Shape;
+import cyou.rimuru.rimulib.bulwark.Threat;
+import cyou.rimuru.rimulib.bulwark.Ward;
+import cyou.rimuru.rimulib.skill.Power;
+import cyou.rimuru.rimulib.skill.Skill;
+import cyou.rimuru.rimulib.skill.SkillSet;
+import cyou.rimuru.rimulib.skill.Tuning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -25,7 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.slf4j.Logger;
 
 import java.lang.invoke.MethodHandle;
@@ -217,7 +217,7 @@ public final class TssBridge {
             return false;
         }
         Item item = stack.getItem();
-        ResourceLocation key = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
         return STELLAR_REMOTE_ID.equals(key);
     }
 
