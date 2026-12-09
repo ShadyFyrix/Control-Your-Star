@@ -1909,35 +1909,36 @@ public final class HubRenderHelper {
         double rcU = ConsoleHubLayout.wingLocalToU(0.64, -22.5, 0.0, 0.19);
         double rcV = ConsoleHubLayout.wingLocalToV(-0.04, -22.5, 0.0, 0.19);
         Vec3 compCtr = basis.worldPoint(rcU, rcV, podTopY).subtract(refOrigin);
-        // Subtle radar sweep shimmer + real target-azimuth needle with gentle magnetic micro-oscillation
-        double needleAng = p.targetAzimuthRad + Math.sin(p.timeSec * 3.2) * 0.022;
+        // Ultra-subtle translucent radar sweep underneath needle (never obscures the diamond pointer)
+        double sweepAng = p.timeSec * (p.armed ? 2.4 : 1.15);
+        Vec3 sw0 = basis.rightVec().scale(Math.sin(sweepAng)).add(basis.forwardVec().scale(Math.cos(sweepAng)));
+        Vec3 sw1 = basis.rightVec().scale(Math.sin(sweepAng - 0.42)).add(basis.forwardVec().scale(Math.cos(sweepAng - 0.42)));
+        emitQuad(poseStack, holoVc,
+                compCtr.add(0.0, 0.0015, 0.0), compCtr.add(sw1.scale(0.056)).add(0.0, 0.0015, 0.0),
+                compCtr.add(sw0.scale(0.056)).add(0.0, 0.0015, 0.0), compCtr.add(0.0, 0.0015, 0.0),
+                p.armed ? 0x1CF59E0B : 0x1A38BDF8, 0f, 0f, 1f, 1f);
+        // Precision two-tone diamond azimuth pointer + machined copper center pivot cap
+        double needleAng = p.targetAzimuthRad + Math.sin(p.timeSec * 3.0) * 0.018;
         Vec3 dirFwd = basis.rightVec().scale(Math.sin(needleAng)).add(basis.forwardVec().scale(Math.cos(needleAng)));
         Vec3 dirSide = basis.rightVec().scale(Math.cos(needleAng)).subtract(basis.forwardVec().scale(Math.sin(needleAng)));
-
-        Vec3 tip = compCtr.add(dirFwd.scale(0.062)).add(0.0, 0.004, 0.0);
-        Vec3 tail = compCtr.subtract(dirFwd.scale(0.020)).add(0.0, 0.003, 0.0);
-        Vec3 wL = compCtr.subtract(dirSide.scale(0.009)).add(0.0, 0.004, 0.0);
-        Vec3 wR = compCtr.add(dirSide.scale(0.009)).add(0.0, 0.004, 0.0);
-        int needleCol = p.armed ? 0xFFEF4444 : 0xFFF4B63F;
-        emitQuad(poseStack, solidVc, tip, wL, tail, wR, needleCol, 0f, 0f, 1f, 1f);
-        // Glowing target bearing pip at outer dial rim + rotating radar sweep arm
-        Vec3 pipC = compCtr.add(dirFwd.scale(0.066)).add(0.0, 0.005, 0.0);
-        Vec3 psR = basis.rightVec().scale(0.005);
-        Vec3 psF = basis.forwardVec().scale(0.005);
-        emitQuad(poseStack, holoVc,
-                pipC.subtract(psR).add(psF), pipC.subtract(psR).subtract(psF),
-                pipC.add(psR).subtract(psF), pipC.add(psR).add(psF),
-                p.armed ? 0xEEEF4444 : 0xEE38BDF8, 0f, 0f, 1f, 1f);
-        double sweepAng = p.timeSec * (p.armed ? 2.8 : 1.4);
-        Vec3 sw0 = basis.rightVec().scale(Math.sin(sweepAng)).add(basis.forwardVec().scale(Math.cos(sweepAng)));
-        Vec3 sw1 = basis.rightVec().scale(Math.sin(sweepAng - 0.35)).add(basis.forwardVec().scale(Math.cos(sweepAng - 0.35)));
-        emitQuad(poseStack, holoVc,
-                compCtr.add(0.0, 0.002, 0.0), compCtr.add(sw1.scale(0.064)).add(0.0, 0.002, 0.0),
-                compCtr.add(sw0.scale(0.064)).add(0.0, 0.002, 0.0), compCtr.add(0.0, 0.002, 0.0),
-                p.armed ? 0x44F59E0B : 0x4438BDF8, 0f, 0f, 1f, 1f);
+        Vec3 tip = compCtr.add(dirFwd.scale(0.056)).add(0.0, 0.0042, 0.0);
+        Vec3 tail = compCtr.subtract(dirFwd.scale(0.024)).add(0.0, 0.0036, 0.0);
+        Vec3 wL = compCtr.subtract(dirSide.scale(0.0075)).add(0.0, 0.0042, 0.0);
+        Vec3 wR = compCtr.add(dirSide.scale(0.0075)).add(0.0, 0.0042, 0.0);
+        int needleCol = p.armed ? 0xFFEF4444 : 0xFFF5B73B;
+        emitQuad(poseStack, solidVc, tip, wL, compCtr.add(0.0, 0.0042, 0.0), wR, needleCol, 0f, 0f, 1f, 1f);
+        emitQuad(poseStack, solidVc, compCtr.add(0.0, 0.0038, 0.0), wL, tail, wR, 0xFF475569, 0f, 0f, 1f, 1f);
+        // Machined copper center pivot cap
+        Vec3 capR = basis.rightVec().scale(0.0065);
+        Vec3 capF = basis.forwardVec().scale(0.0065);
+        Vec3 capC = compCtr.add(0.0, 0.0052, 0.0);
+        emitQuad(poseStack, solidVc,
+                capC.subtract(capR).add(capF), capC.subtract(capR).subtract(capF),
+                capC.add(capR).subtract(capF), capC.add(capR).add(capF),
+                0xFFD4925A, 0f, 0f, 1f, 1f);
 
         // 2. Left Elbow Aux Gauges (bu = -0.64, bv = -0.04, yaw = +22.5 deg, local ly = 0.19)
-        // Exact wingLocalToU/V + matching horizontalDeskWing local axes so 3 bars sit squarely inside the 3 gauge troughs!
+        // Aligned dead-center inside the 3 clean dark recessed meter channels of orbital_console_aux_gauges.png
         double lYaw = Math.toRadians(22.5);
         double lcU = ConsoleHubLayout.wingLocalToU(-0.64, 22.5, 0.0, 0.19);
         double lcV = ConsoleHubLayout.wingLocalToV(-0.04, 22.5, 0.0, 0.19);
@@ -1945,23 +1946,37 @@ public final class HubRenderHelper {
         Vec3 lFwd = basis.forwardVec().scale(Math.cos(lYaw)).subtract(basis.rightVec().scale(Math.sin(lYaw)));
         Vec3 auxCtr = basis.worldPoint(lcU, lcV, podTopY + 0.002).subtract(refOrigin);
         double[] barVals = {
-                Mth.clamp(p.powerNorm, 0.14, 1.0),
-                p.remoteLinked ? (0.72 + 0.24 * Math.sin(p.timeSec * 3.1)) : 0.18,
-                p.armed ? (0.85 + 0.14 * Math.sin(p.timeSec * 6.5)) : (0.35 + 0.15 * Math.cos(p.timeSec * 1.9))
+                Mth.clamp(p.powerNorm, 0.16, 1.0),
+                p.remoteLinked ? (0.72 + 0.22 * Math.sin(p.timeSec * 3.1)) : 0.18,
+                p.armed ? (0.84 + 0.14 * Math.sin(p.timeSec * 6.2)) : (0.36 + 0.14 * Math.cos(p.timeSec * 1.9))
         };
         int[] barCols = {
                 0xFF38BDF8,
                 p.remoteLinked ? 0xFF10B981 : 0xFFF59E0B,
                 p.armed ? 0xFFEF4444 : 0xFF7DD3FC
         };
+        int[] capCols = {
+                0xFFE0F2FE,
+                p.remoteLinked ? 0xFFA7F3D0 : 0xFFFDE68A,
+                p.armed ? 0xFFFECACA : 0xFFE0F2FE
+        };
         for (int bIdx = 0; bIdx < 3; bIdx++) {
-            double bx = -0.043 + bIdx * 0.043;
-            double fillLen = 0.122 * barVals[bIdx];
-            Vec3 b0 = auxCtr.add(lRight.scale(bx - 0.011)).add(lFwd.scale(-0.062));
-            Vec3 b1 = auxCtr.add(lRight.scale(bx + 0.011)).add(lFwd.scale(-0.062));
-            Vec3 b2 = auxCtr.add(lRight.scale(bx + 0.011)).add(lFwd.scale(-0.062 + fillLen));
-            Vec3 b3 = auxCtr.add(lRight.scale(bx - 0.011)).add(lFwd.scale(-0.062 + fillLen));
+            double bx = -0.044 + bIdx * 0.044;
+            double barBot = -0.052;
+            double fillLen = 0.114 * barVals[bIdx];
+            double barTop = barBot + fillLen;
+            Vec3 b0 = auxCtr.add(lRight.scale(bx - 0.0095)).add(lFwd.scale(barBot));
+            Vec3 b1 = auxCtr.add(lRight.scale(bx + 0.0095)).add(lFwd.scale(barBot));
+            Vec3 b2 = auxCtr.add(lRight.scale(bx + 0.0095)).add(lFwd.scale(barTop));
+            Vec3 b3 = auxCtr.add(lRight.scale(bx - 0.0095)).add(lFwd.scale(barTop));
             emitQuad(poseStack, solidVc, b3, b0, b1, b2, barCols[bIdx], 0f, 0f, 1f, 1f);
+            // Crisp bright peak-hold LED cap along the top edge of each live bar
+            double capStart = Math.max(barBot, barTop - 0.008);
+            Vec3 c0 = auxCtr.add(lRight.scale(bx - 0.0095)).add(lFwd.scale(capStart)).add(0.0, 0.0008, 0.0);
+            Vec3 c1 = auxCtr.add(lRight.scale(bx + 0.0095)).add(lFwd.scale(capStart)).add(0.0, 0.0008, 0.0);
+            Vec3 c2 = auxCtr.add(lRight.scale(bx + 0.0095)).add(lFwd.scale(barTop)).add(0.0, 0.0008, 0.0);
+            Vec3 c3 = auxCtr.add(lRight.scale(bx - 0.0095)).add(lFwd.scale(barTop)).add(0.0, 0.0008, 0.0);
+            emitQuad(poseStack, solidVc, c3, c0, c1, c2, capCols[bIdx], 0f, 0f, 1f, 1f);
         }
 
         // 3. Zone B Rear Micro-OLED Auxiliary Sub-Screen Live Equalizer (front face at v = 0.391)

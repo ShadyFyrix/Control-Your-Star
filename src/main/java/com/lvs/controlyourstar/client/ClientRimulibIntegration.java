@@ -60,7 +60,8 @@ public final class ClientRimulibIntegration {
         FilmApi.holdInput(() -> ClientLaunchCutscene.isActive() || ClientSatelliteCamera.isActive());
         FilmApi.hideHand(() -> ClientLaunchCutscene.isActive()
                 || ClientSatelliteCamera.isActive()
-                || OrbitalConsoleScreen.isScreenOpen());
+                || OrbitalConsoleScreen.isScreenOpen()
+                || OrbitalConsoleScreen.isExitGlideActive());
     }
 
     public static void initClientSetup() {
