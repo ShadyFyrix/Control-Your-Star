@@ -7,21 +7,22 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Standalone, zero-dependency first-person dual-hand interaction rig for the Orbital Command Console.
- * Provides critically-damped 3D spring motion, smooth arrive/depart arm transitions synced with the
- * console enter/exit camera glides, cursor-following hover readiness, crisp tactile control gestures
- * (tap, flip lever, jog dial turn, launch/abort slam, dock handling, plasma charge), and analytical
- * 2-bone elbow IK for both left and right arms.
+ * Anchors both shoulders cleanly off-screen beneath the live camera's bottom-left and bottom-right
+ * viewport corners (so arm roots never float inside the frame), tracks the player's 3D cursor smoothly
+ * across the entire curved desk and holographic controls with critically-damped springs, plays crisp
+ * tactile click gestures (tap, lever flip, dial twist, launch slam, dock handling, plasma charge),
+ * and solves natural 2-bone elbow IK for both left and right arms.
  */
 public final class ConsoleHandRig {
 
     public enum GestureKind {
         NONE(0L),
-        TAP(210L),
-        FLIP_LEVER(290L),
-        DIAL_TURN(380L),
-        SLAM_LAUNCH(400L),
-        DOCK_HANDLE(460L),
-        PLASMA_CHARGE(390L);
+        TAP(200L),
+        FLIP_LEVER(280L),
+        DIAL_TURN(360L),
+        SLAM_LAUNCH(390L),
+        DOCK_HANDLE(450L),
+        PLASMA_CHARGE(380L);
 
         public final long durationMs;
 
@@ -50,16 +51,17 @@ public final class ConsoleHandRig {
 
     private static final double ENTER_MS = 520.0;
     private static final double EXIT_MS = 420.0;
-    private static final double UPPER_ARM_LEN = 0.34;
-    private static final double FOREARM_LEN = 0.36;
+    private static final double UPPER_ARM_LEN = 0.42;
+    private static final double FOREARM_LEN = 0.43;
+    private static final Vec3 WORLD_UP = new Vec3(0.0, 1.0, 0.0);
 
-    // Rest poses on sculpted left/right wrist bolsters in console local (u, v, y)
-    private static final Vec3 RIGHT_REST = new Vec3(0.41, -0.49, ConsoleHubLayout.DECK_Y + 0.048);
-    private static final Vec3 LEFT_REST = new Vec3(-0.41, -0.49, ConsoleHubLayout.DECK_Y + 0.048);
-    private static final Vec3 RIGHT_HIDDEN = new Vec3(0.46, -0.96, ConsoleHubLayout.DECK_Y - 0.17);
-    private static final Vec3 LEFT_HIDDEN = new Vec3(-0.46, -0.96, ConsoleHubLayout.DECK_Y - 0.17);
-    private static final Vec3 RIGHT_SCREEN_TUCK = new Vec3(0.48, -0.68, ConsoleHubLayout.DECK_Y - 0.06);
-    private static final Vec3 LEFT_SCREEN_TUCK = new Vec3(-0.48, -0.68, ConsoleHubLayout.DECK_Y - 0.06);
+    // Rest poses on sculpted left/right front desk bolsters in console local (u, v, y)
+    private static final Vec3 RIGHT_REST = new Vec3(0.44, -0.45, ConsoleHubLayout.DECK_Y + 0.056);
+    private static final Vec3 LEFT_REST = new Vec3(-0.44, -0.45, ConsoleHubLayout.DECK_Y + 0.056);
+    private static final Vec3 RIGHT_HIDDEN = new Vec3(0.56, -0.92, ConsoleHubLayout.DECK_Y - 0.16);
+    private static final Vec3 LEFT_HIDDEN = new Vec3(-0.56, -0.92, ConsoleHubLayout.DECK_Y - 0.16);
+    private static final Vec3 RIGHT_SCREEN_TUCK = new Vec3(0.52, -0.64, ConsoleHubLayout.DECK_Y - 0.05);
+    private static final Vec3 LEFT_SCREEN_TUCK = new Vec3(-0.52, -0.64, ConsoleHubLayout.DECK_Y - 0.05);
 
     private static final class Spring3 {
         double x, y, z;
@@ -110,7 +112,6 @@ public final class ConsoleHandRig {
     private static boolean hoverIsPhysical = false;
     private static boolean hoverUseLeft = false;
     private static float screenZoomWeight = 0.0f;
-    private static float camParallaxX = 0.0f;
 
     // Active tactile gestures (independent per hand)
     private static GestureKind rightGesture = GestureKind.NONE;
@@ -205,7 +206,6 @@ public final class ConsoleHandRig {
         hoverIsPhysical = isPhysical;
         hoverUseLeft = useLeftHand;
         screenZoomWeight = Mth.clamp(screenWeight, 0.0f, 1.0f);
-        camParallaxX = Mth.clamp(parallaxX, -1.0f, 1.0f);
     }
 
     public static void triggerGesture(
@@ -250,9 +250,17 @@ public final class ConsoleHandRig {
 
     /**
      * Advances spring physics in real time and returns world-space (relative to {@code refOrigin})
-     * articulated dual-arm joint coordinates ready for rendering.
+     * articulated dual-arm joint coordinates anchored cleanly beneath the live camera viewport.
      */
-    public static HandPose stepAndComputePose(BlockPos pos, ConsoleBasis basis, Vec3 refOrigin) {
+    public static HandPose stepAndComputePose(
+            BlockPos pos,
+            ConsoleBasis basis,
+            Vec3 refOrigin,
+            Vec3 camEye,
+            Vec3 camLook,
+            float camFovDeg,
+            float camAspect
+    ) {
         if (!isActiveFor(pos) || basis == null) {
             return null;
         }
@@ -265,8 +273,8 @@ public final class ConsoleHandRig {
         float vis = 1.0f;
         Vec3 rGoal;
         Vec3 lGoal;
-        double rOmega = 14.5;
-        double lOmega = 14.5;
+        double rOmega = 16.0;
+        double lOmega = 16.0;
 
         if (phase == Phase.ENTER) {
             double raw = (nowMs - phaseStartMs) / ENTER_MS;
@@ -275,12 +283,12 @@ public final class ConsoleHandRig {
             }
             double er = smoother(Mth.clamp(raw / 0.92, 0.0, 1.0));
             double el = smoother(Mth.clamp((raw - 0.08) / 0.92, 0.0, 1.0));
-            double arcR = Math.sin(er * Math.PI) * 0.095;
-            double arcL = Math.sin(el * Math.PI) * 0.085;
+            double arcR = Math.sin(er * Math.PI) * 0.085;
+            double arcL = Math.sin(el * Math.PI) * 0.075;
             rGoal = RIGHT_HIDDEN.lerp(RIGHT_REST, er).add(0.0, 0.0, arcR);
             lGoal = LEFT_HIDDEN.lerp(LEFT_REST, el).add(0.0, 0.0, arcL);
-            rOmega = 18.0;
-            lOmega = 18.0;
+            rOmega = 18.5;
+            lOmega = 18.5;
             vis = (float) smoother(Mth.clamp(raw * 2.2, 0.0, 1.0));
         } else if (phase == Phase.EXIT) {
             double raw = (nowMs - phaseStartMs) / EXIT_MS;
@@ -289,14 +297,13 @@ public final class ConsoleHandRig {
                 return null;
             }
             double e = smoother(raw);
-            double arc = Math.sin(e * Math.PI) * 0.04;
+            double arc = Math.sin(e * Math.PI) * 0.035;
             rGoal = RIGHT_REST.lerp(RIGHT_HIDDEN, e).add(0.0, 0.0, arc);
             lGoal = LEFT_REST.lerp(LEFT_HIDDEN, e).add(0.0, 0.0, arc);
-            rOmega = 18.5;
-            lOmega = 18.5;
+            rOmega = 19.0;
+            lOmega = 19.0;
             vis = (float) (1.0 - smoother(Mth.clamp((raw - 0.45) / 0.55, 0.0, 1.0)));
         } else {
-            // ACTIVE: subtle living breathing on both hands + natural hover tracking + tactile gestures
             double breathR = Math.sin(timeSec * 1.95) * 0.0042;
             double breathL = Math.sin(timeSec * 1.95 + 0.7) * 0.0042;
 
@@ -306,38 +313,37 @@ public final class ConsoleHandRig {
             rGoal = rBaseRest;
             lGoal = lBaseRest;
 
-            if (hoverValid && screenZoomWeight < 0.75f) {
+            if (hoverValid && screenZoomWeight < 0.78f) {
                 double hoverBlend = 1.0 - screenZoomWeight;
                 if (hoverIsPhysical) {
-                    // Hover poised just above the physical hardware switch/dial/vault
-                    Vec3 poised = new Vec3(hoverU, hoverV, hoverY + 0.068 + breathR * 0.6);
+                    // Hover poised directly above the physical hardware switch/dial/vault/desk surface
+                    Vec3 poised = new Vec3(hoverU, hoverV, hoverY + 0.058 + breathR * 0.6);
                     if (hoverUseLeft) {
                         lGoal = lBaseRest.lerp(poised, hoverBlend);
-                        // Right hand shifts subtly forward for ergonomic balance
-                        rGoal = rBaseRest.add(-0.025, 0.03, 0.0);
+                        rGoal = rBaseRest.add(-0.025, 0.028, 0.0);
                     } else {
                         rGoal = rBaseRest.lerp(poised, hoverBlend);
-                        lGoal = lBaseRest.add(0.025, 0.03, 0.0);
+                        lGoal = lBaseRest.add(0.025, 0.028, 0.0);
                     }
                 } else {
-                    // Interacting with 3D holographic panels: subtle low ready hand posture that NEVER blocks HUD text
-                    double clampU = Mth.clamp(hoverU * 0.42, -0.58, 0.58);
+                    // Interacting with 3D holographic panels: graceful low pointer hand that never blocks text
+                    double clampU = Mth.clamp(hoverU * 0.72, -0.88, 0.88);
                     double lowV = -0.34;
-                    double lowY = ConsoleHubLayout.DECK_Y + 0.088 + breathR;
+                    double lowY = ConsoleHubLayout.DECK_Y + 0.095 + breathR;
                     Vec3 readyPt = new Vec3(clampU, lowV, lowY);
                     if (hoverUseLeft) {
-                        lGoal = lBaseRest.lerp(readyPt, 0.65 * hoverBlend);
+                        lGoal = lBaseRest.lerp(readyPt, 0.78 * hoverBlend);
                     } else {
-                        rGoal = rBaseRest.lerp(readyPt, 0.65 * hoverBlend);
+                        rGoal = rBaseRest.lerp(readyPt, 0.78 * hoverBlend);
                     }
                 }
             }
 
-            // Apply active tactile click/press/flip/dial/slam gestures (highest priority!)
+            // Active tactile click/press/flip/dial/slam gestures take top priority
             Vec3 rGest = evalGesture(rightGesture, rightGestureStartMs, rightGestureTarget, nowMs, false);
             if (rGest != null) {
                 rGoal = rGest;
-                rOmega = 24.0;
+                rOmega = 26.0;
             } else {
                 rightGesture = GestureKind.NONE;
             }
@@ -345,13 +351,13 @@ public final class ConsoleHandRig {
             Vec3 lGest = evalGesture(leftGesture, leftGestureStartMs, leftGestureTarget, nowMs, true);
             if (lGest != null) {
                 lGoal = lGest;
-                lOmega = 24.0;
+                lOmega = 26.0;
             } else {
                 leftGesture = GestureKind.NONE;
             }
 
-            // Hide gracefully when zoomed all the way into POV: SCREEN
-            vis = 1.0f - screenZoomWeight * 0.88f;
+            // Gracefully fade hands out when zoomed all the way into POV: SCREEN
+            vis = 1.0f - screenZoomWeight * 0.90f;
         }
 
         rightSpring.step(rGoal, rOmega, dt);
@@ -367,29 +373,87 @@ public final class ConsoleHandRig {
             double rReach = Math.max(0.0, rLocal.y - (-0.42));
             double lReach = Math.max(0.0, lLocal.y - (-0.42));
             if (rReach > lReach && rReach > 0.02) {
-                targetLeanU = Mth.clamp((rLocal.x - 0.15) * 0.032, -0.028, 0.028);
-                targetLeanV = Mth.clamp(rReach * 0.035, 0.0, 0.026);
+                targetLeanU = Mth.clamp((rLocal.x - 0.15) * 0.030, -0.026, 0.026);
+                targetLeanV = Mth.clamp(rReach * 0.032, 0.0, 0.024);
             } else if (lReach > 0.02) {
-                targetLeanU = Mth.clamp((lLocal.x + 0.15) * 0.032, -0.028, 0.028);
-                targetLeanV = Mth.clamp(lReach * 0.035, 0.0, 0.026);
+                targetLeanU = Mth.clamp((lLocal.x + 0.15) * 0.030, -0.026, 0.026);
+                targetLeanV = Mth.clamp(lReach * 0.032, 0.0, 0.024);
             }
         }
         double leanAlpha = 1.0 - Math.exp(-dt * 4.2);
         reachLeanU += (targetLeanU - reachLeanU) * leanAlpha;
         reachLeanV += (targetLeanV - reachLeanV) * leanAlpha;
 
-        // Convert local (u, v, y) hand positions and operator shoulders into world coordinates relative to refOrigin
-        // Shoulders subtly shift with camera parallax so arms stay seamlessly attached to the operator's torso
-        double shShiftU = camParallaxX * 0.16;
-        Vec3 rShoulder = basis.worldPoint(0.32 + shShiftU, -1.04, ConsoleHubLayout.DECK_Y + 0.34).subtract(refOrigin);
-        Vec3 lShoulder = basis.worldPoint(-0.32 + shShiftU, -1.04, ConsoleHubLayout.DECK_Y + 0.34).subtract(refOrigin);
-        Vec3 rHand = basis.worldPoint(rLocal.x, rLocal.y, rLocal.z).subtract(refOrigin);
-        Vec3 lHand = basis.worldPoint(lLocal.x, lLocal.y, lLocal.z).subtract(refOrigin);
+        // World coordinates of hands
+        Vec3 rHandWorld = basis.worldPoint(rLocal.x, rLocal.y, rLocal.z);
+        Vec3 lHandWorld = basis.worldPoint(lLocal.x, lLocal.y, lLocal.z);
 
-        Vec3 rElbow = solveElbow(rShoulder, rHand, true, basis);
-        Vec3 lElbow = solveElbow(lShoulder, lHand, false, basis);
+        // Live camera orthonormal frame so shoulders stay strictly off-screen below bottom-left/bottom-right corners
+        Vec3 eye = camEye != null ? camEye : ConsoleHubLayout.seatedEye(basis);
+        Vec3 look = camLook != null ? camLook : ConsoleHubLayout.seatedLookTarget(basis);
+        Vec3 camFwd = look.subtract(eye);
+        if (camFwd.lengthSqr() < 1.0e-6) {
+            camFwd = basis.forwardVec();
+        } else {
+            camFwd = camFwd.normalize();
+        }
+        Vec3 camRight = camFwd.cross(WORLD_UP);
+        if (camRight.lengthSqr() < 1.0e-6) {
+            camRight = basis.rightVec();
+        } else {
+            camRight = camRight.normalize();
+        }
+        Vec3 camUp = camRight.cross(camFwd).normalize();
+
+        double fovRad = Math.toRadians(Mth.clamp(camFovDeg > 10.0f ? camFovDeg : 56.0f, 32.0f, 100.0f));
+        double aspect = Mth.clamp(camAspect > 0.5f ? camAspect : 1.777f, 1.0f, 2.6f);
+        double tanHalfV = Math.tan(fovRad * 0.5);
+        double tanHalfH = tanHalfV * aspect;
+
+        Vec3 rShoulderWorld = computeViewportShoulder(eye, camFwd, camRight, camUp, tanHalfH, tanHalfV, rHandWorld, true);
+        Vec3 lShoulderWorld = computeViewportShoulder(eye, camFwd, camRight, camUp, tanHalfH, tanHalfV, lHandWorld, false);
+
+        Vec3 rShoulder = rShoulderWorld.subtract(refOrigin);
+        Vec3 lShoulder = lShoulderWorld.subtract(refOrigin);
+        Vec3 rHand = rHandWorld.subtract(refOrigin);
+        Vec3 lHand = lHandWorld.subtract(refOrigin);
+
+        Vec3 rElbow = solveElbow(rShoulder, rHand, true, camRight, camUp);
+        Vec3 lElbow = solveElbow(lShoulder, lHand, false, camRight, camUp);
 
         return new HandPose(rShoulder, rElbow, rHand, lShoulder, lElbow, lHand, vis);
+    }
+
+    /**
+     * Computes a natural off-screen shoulder anchor beneath the camera's bottom-left or bottom-right
+     * frustum corner at natural arm reach behind {@code handWorld}, guaranteeing the shoulder root
+     * never floats visibly in front of the lens while keeping forearm & upper-arm proportions crisp.
+     */
+    static Vec3 computeViewportShoulder(
+            Vec3 eye,
+            Vec3 camFwd,
+            Vec3 camRight,
+            Vec3 camUp,
+            double tanHalfH,
+            double tanHalfV,
+            Vec3 handWorld,
+            boolean isRight
+    ) {
+        double sideSign = isRight ? 1.0 : -1.0;
+        Vec3 rel = handWorld.subtract(eye);
+        double handDepth = Math.max(0.72, rel.dot(camFwd));
+        double handNdcX = rel.dot(camRight) / Math.max(0.15, handDepth * tanHalfH);
+
+        // Anchor strictly below bottom viewport edge (ndcY = -1.15) tracking the hand horizontally so
+        // shoulder-to-hand distance stays near crisp square-pixel Minecraft arm reach (~0.52..0.86m).
+        double ndcX = Mth.clamp(sideSign * 0.32 + handNdcX * 0.68, isRight ? 0.14 : -1.18, isRight ? 1.18 : -0.14);
+        double ndcY = -1.15;
+        double shDepth = Math.max(0.32, handDepth - 0.28);
+
+        Vec3 ray = camFwd
+                .add(camRight.scale(ndcX * tanHalfH))
+                .add(camUp.scale(ndcY * tanHalfV));
+        return eye.add(ray.scale(shDepth));
     }
 
     private static Vec3 evalGesture(GestureKind kind, long startMs, Vec3 target, long nowMs, boolean isLeft) {
@@ -402,56 +466,50 @@ public final class ConsoleHandRig {
         }
         return switch (kind) {
             case TAP -> {
-                // Brisk tap: quick drop -> brief contact -> crisp rebound
-                double dip = t < 0.42
-                        ? smoother(t / 0.42)
-                        : (t < 0.62 ? 1.0 : 1.0 - smoother((t - 0.62) / 0.38));
-                double lift = Mth.lerp(dip, 0.068, 0.008);
+                double dip = t < 0.40
+                        ? smoother(t / 0.40)
+                        : (t < 0.60 ? 1.0 : 1.0 - smoother((t - 0.60) / 0.40));
+                double lift = Mth.lerp(dip, 0.058, 0.004);
                 yield new Vec3(target.x, target.y, target.z + lift);
             }
             case FLIP_LEVER -> {
-                // Crisp arcing throw forward/back over the safety toggle
                 double arc = Math.sin(t * Math.PI);
-                double sweep = (t - 0.5) * 0.085;
-                double lift = 0.022 + (1.0 - arc) * 0.045;
+                double sweep = (t - 0.5) * 0.088;
+                double lift = 0.016 + (1.0 - arc) * 0.044;
                 yield new Vec3(target.x, target.y + sweep, target.z + lift);
             }
             case DIAL_TURN -> {
-                // Tactile gripping twist around the knurled Main Jog Wheel
-                double ang = smoother(t) * Math.PI * 0.85;
-                double rad = 0.032;
-                double lift = t < 0.20 ? Mth.lerp(t / 0.20, 0.075, 0.022)
-                        : (t > 0.82 ? Mth.lerp((t - 0.82) / 0.18, 0.022, 0.075) : 0.022);
+                double ang = smoother(t) * Math.PI * 0.90;
+                double rad = 0.034;
+                double lift = t < 0.20 ? Mth.lerp(t / 0.20, 0.068, 0.016)
+                        : (t > 0.80 ? Mth.lerp((t - 0.80) / 0.20, 0.016, 0.068) : 0.016);
                 yield new Vec3(target.x + Math.cos(ang) * rad, target.y + Math.sin(ang) * rad, target.z + lift);
             }
             case SLAM_LAUNCH -> {
-                // Dramatic Hero Launch / Gravitia / Abort slam: wind-up -> power press -> hold -> recoil
                 double lift;
-                if (t < 0.26) {
-                    double k = smoother(t / 0.26);
-                    lift = Mth.lerp(k, 0.068, 0.155);
-                } else if (t < 0.48) {
-                    double k = (t - 0.26) / 0.22;
-                    lift = Mth.lerp(k * k, 0.155, 0.004);
-                } else if (t < 0.74) {
-                    lift = 0.004;
+                if (t < 0.25) {
+                    double k = smoother(t / 0.25);
+                    lift = Mth.lerp(k, 0.058, 0.155);
+                } else if (t < 0.46) {
+                    double k = (t - 0.25) / 0.21;
+                    lift = Mth.lerp(k * k, 0.155, 0.002);
+                } else if (t < 0.72) {
+                    lift = 0.002;
                 } else {
-                    double k = smoother((t - 0.74) / 0.26);
-                    lift = Mth.lerp(k, 0.004, 0.078);
+                    double k = smoother((t - 0.72) / 0.28);
+                    lift = Mth.lerp(k, 0.002, 0.068);
                 }
                 yield new Vec3(target.x, target.y, target.z + lift);
             }
             case DOCK_HANDLE -> {
-                // Smooth left-hand sweeping reach into the motorized Remote Dock cradle
                 double arc = Math.sin(t * Math.PI);
-                double lift = 0.032 + Math.sin(t * Math.PI * 2.0) * 0.022 + (1.0 - arc) * 0.055;
-                double slipU = (isLeft ? -0.02 : 0.02) * (1.0 - arc);
-                yield new Vec3(target.x + slipU, target.y - 0.03 * (1.0 - arc), target.z + lift);
+                double lift = 0.024 + Math.sin(t * Math.PI * 2.0) * 0.024 + (1.0 - arc) * 0.052;
+                double slipU = (isLeft ? -0.022 : 0.022) * (1.0 - arc);
+                yield new Vec3(target.x + slipU, target.y - 0.032 * (1.0 - arc), target.z + lift);
             }
             case PLASMA_CHARGE -> {
-                // Open-palm hover & pulse press over the Quantum Plasma Core
                 double dip = Math.sin(t * Math.PI);
-                double lift = 0.095 - dip * 0.048;
+                double lift = 0.090 - dip * 0.048;
                 yield new Vec3(target.x, target.y, target.z + lift);
             }
             default -> null;
@@ -461,7 +519,7 @@ public final class ConsoleHandRig {
     /**
      * Analytical 2-bone inverse kinematics solving for a natural outward-and-downward bent elbow.
      */
-    private static Vec3 solveElbow(Vec3 shoulder, Vec3 hand, boolean isRight, ConsoleBasis basis) {
+    static Vec3 solveElbow(Vec3 shoulder, Vec3 hand, boolean isRight, Vec3 camRight, Vec3 camUp) {
         Vec3 diff = hand.subtract(shoulder);
         double dist = diff.length();
         if (dist < 1.0e-4) {
@@ -469,27 +527,24 @@ public final class ConsoleHandRig {
         }
         Vec3 dir = diff.scale(1.0 / dist);
 
-        // Adapt segment lengths gracefully if target is farther than natural reach (never snaps straight!)
         double l1 = UPPER_ARM_LEN;
         double l2 = FOREARM_LEN;
         double maxReach = l1 + l2;
-        if (dist > maxReach * 0.96) {
-            double scale = dist / (maxReach * 0.96);
+        if (dist > maxReach * 0.95) {
+            double scale = dist / (maxReach * 0.95);
             l1 *= scale;
             l2 *= scale;
         }
         double clampedDist = Mth.clamp(dist, Math.abs(l1 - l2) + 0.02, l1 + l2 - 0.01);
 
-        // Law of cosines: distance along shoulder->hand axis and perpendicular bend height
         double along = (l1 * l1 + clampedDist * clampedDist - l2 * l2) / (2.0 * clampedDist);
         double bend = Math.sqrt(Math.max(0.0, l1 * l1 - along * along));
 
-        // Pole vector: outward away from torso and downward toward desk
-        Vec3 pole = basis.rightVec().scale(isRight ? 0.62 : -0.62).add(0.0, -0.78, 0.0);
-        // Project pole perpendicular to dir
+        // Pole vector: outward away from torso and slightly downward so elbow stays relaxed & ergonomic
+        Vec3 pole = camRight.scale(isRight ? 0.72 : -0.72).add(camUp.scale(-0.68));
         Vec3 perp = pole.subtract(dir.scale(pole.dot(dir)));
         if (perp.lengthSqr() < 1.0e-5) {
-            perp = basis.rightVec().scale(isRight ? 1.0 : -1.0);
+            perp = camRight.scale(isRight ? 1.0 : -1.0);
         } else {
             perp = perp.normalize();
         }
