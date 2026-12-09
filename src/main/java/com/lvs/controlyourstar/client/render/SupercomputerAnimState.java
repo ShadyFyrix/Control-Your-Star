@@ -75,6 +75,15 @@ public final class SupercomputerAnimState {
         public float prevShockwaveProg = 0.0f;
         public boolean shockwaveIsGravitia = false;
 
+        // v2 live motion scalars: boot cascade (1.2s up / 0.6s down), rear fans, Omega auth stage
+        public float powerUp = 0.0f;
+        public float prevPowerUp = 0.0f;
+        public float fanAngle = 0.0f;
+        public float prevFanAngle = 0.0f;
+        public boolean ctxConsoleOpen = false;
+        public int ctxOmegaStep = 0;
+        public int ctxOmegaDigits = 0;
+
         public HandAction handAction = HandAction.NONE;
         public int handActionTicks = 0;
         public int prevHandActionTicks = 0;
@@ -134,6 +143,17 @@ public final class SupercomputerAnimState {
         if (remoteStack != null && !remoteStack.isEmpty()) {
             e.cachedRemote = remoteStack.copy();
         }
+    }
+
+    public static void observeScreenSession(BlockPos pos, boolean open, int omegaStep, int omegaDigits) {
+        if (pos == null) {
+            return;
+        }
+        Entry e = getOrCreate(pos);
+        e.ctxConsoleOpen = open;
+        e.ctxOmegaStep = omegaStep;
+        e.ctxOmegaDigits = omegaDigits;
+        e.ctxSeenMs = System.currentTimeMillis();
     }
 
     public static void triggerHandAction(BlockPos pos, HandAction action, int durationTicks) {
@@ -213,6 +233,19 @@ public final class SupercomputerAnimState {
 
     public static float lerpDockBayOpen(Entry e, float partialTick) {
         return e == null ? 0.0f : Mth.lerp(Mth.clamp(partialTick, 0.0f, 1.0f), e.prevDockBayOpen, e.dockBayOpen);
+    }
+
+    public static float lerpDockBayEased(Entry e, float partialTick) {
+        float raw = lerpDockBayOpen(e, partialTick);
+        return (float) Mth.clamp(ConsoleMotion.easeOutBack(raw), 0.0, 1.08);
+    }
+
+    public static float lerpPowerUp(Entry e, float partialTick) {
+        return e == null ? 0.0f : Mth.lerp(Mth.clamp(partialTick, 0.0f, 1.0f), e.prevPowerUp, e.powerUp);
+    }
+
+    public static float lerpFanAngle(Entry e, float partialTick) {
+        return e == null ? 0.0f : lerpAngleRad(e.prevFanAngle, e.fanAngle, partialTick);
     }
 
     public static float lerpWorldArmAnim(Entry e, float partialTick) {
@@ -370,6 +403,8 @@ public final class SupercomputerAnimState {
             e.prevCoreAngle = e.coreAngle;
             e.prevVentOpen = e.ventOpen;
             e.prevShockwaveProg = e.shockwaveProg;
+            e.prevPowerUp = e.powerUp;
+            e.prevFanAngle = e.fanAngle;
             e.prevHandActionTicks = e.handActionTicks;
             e.prevDockInsertTimer = e.dockInsertTimer;
             e.prevDockEjectTimer = e.dockEjectTimer;
@@ -377,7 +412,21 @@ public final class SupercomputerAnimState {
             if (nowMs - e.ctxSeenMs > 500L) {
                 e.ctxDockHovered = false;
                 e.ctxGravHovered = false;
+                e.ctxConsoleOpen = false;
+                e.ctxOmegaStep = 0;
+                e.ctxOmegaDigits = 0;
             }
+
+            // 1.2s cascading boot-up (24 ticks) when console opens, 0.6s reverse shutdown (12 ticks) on close
+            if (e.ctxConsoleOpen) {
+                e.powerUp = Math.min(1.0f, e.powerUp + 0.042f);
+            } else {
+                e.powerUp = Math.max(0.0f, e.powerUp - 0.084f);
+            }
+
+            float fanSpeed = e.postLaunchCoolTicks > 0 ? 0.58f
+                    : (e.ctxArmed ? 0.40f : (e.lastRemoteLinked ? 0.24f : 0.10f));
+            e.fanAngle = (e.fanAngle + fanSpeed) % Mth.TWO_PI;
 
             float targetDock = e.lastRemoteLinked ? 1.0f : 0.0f;
             e.dockAnim += (targetDock - e.dockAnim) * 0.16f;
@@ -411,10 +460,14 @@ public final class SupercomputerAnimState {
             float targetGravHatch;
             if (!e.ctxArmed || !e.ctxAllowGravitia) {
                 targetGravHatch = 0.0f;
-            } else if (e.ctxGravHovered || e.ctxGravPending || activeLaunchIsGravitia) {
+            } else if (e.ctxOmegaStep >= 2 || e.ctxGravPending || activeLaunchIsGravitia) {
                 targetGravHatch = 1.0f;
+            } else if (e.ctxOmegaStep == 1) {
+                targetGravHatch = 0.28f + 0.14f * Mth.clamp(e.ctxOmegaDigits, 0, 4);
+            } else if (e.ctxGravHovered) {
+                targetGravHatch = 0.18f;
             } else {
-                targetGravHatch = 0.55f;
+                targetGravHatch = 0.06f;
             }
             e.gravHatchAnim += (targetGravHatch - e.gravHatchAnim) * 0.16f;
             if (Math.abs(targetGravHatch - e.gravHatchAnim) < 0.002f) {
