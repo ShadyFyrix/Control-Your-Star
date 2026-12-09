@@ -548,7 +548,7 @@ public final class HubRenderHelper {
                 -0.394, -0.002, -0.370, 0.026,
                 0.128, 0.142, antCol);
 
-        // Zone A Remote Dock: Sliding Bay Doors, Rising Cradle & Magnetic Alignment Clamps
+        // Zone A Remote Dock: Precision Aerospace Recessed Bay, Interlocking Blast Gates & Dual-Stage Clamps
         double du0 = ConsoleHubLayout.Z1_DOCK_X0;
         double du1 = ConsoleHubLayout.Z1_DOCK_X1;
         double dv0 = ConsoleHubLayout.Z1_FRONT_Y0;
@@ -557,137 +557,155 @@ public final class HubRenderHelper {
         double dvMid = (dv0 + dv1) * 0.5;
         double bay = smootherStep(Mth.clamp(p.dockBayOpen, 0.0, 1.0));
         double ins = smootherStep(Mth.clamp(p.dockInsertProg, 0.0, 1.0));
-        // Stage 1 (bay 0.00 -> 0.52): Flush armored blast-gate doors slide smoothly apart ("mở cổng")
-        double doorOpen = smootherStep(Mth.clamp(bay / 0.52, 0.0, 1.0));
-        // Stage 2 (bay 0.36 -> 1.00): Motorized vertical cartridge elevator rises up cleanly ("đẩy chỗ đặt remote lên")
-        double elev = smootherStep(Mth.clamp((bay - 0.36) / 0.64, 0.0, 1.0));
-        int dockCrossCol = p.remoteLinked ? 0xFF10B981 : (p.dockHovered ? 0xFF38BDF8 : 0xFF0284C7);
-        // Recessed dark carbon-weave shaft floor & armored side guide rails (zero untextured flat blocks!)
-        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                du0 + 0.022, dv0 + 0.018, du1 - 0.022, dv1 - 0.018,
-                0.005, 0.010, TEX_CARBON, 0xFF334155);
-        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                du0 + 0.024, dv0 + 0.022, du0 + 0.036, dv1 - 0.022,
-                0.010, 0.017, TEX_ARMOR, 0xFF94A3B8);
-        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                du1 - 0.036, dv0 + 0.022, du1 - 0.024, dv1 - 0.022,
-                0.010, 0.017, TEX_ARMOR, 0xFF94A3B8);
-        // Subtle recessed pit status strip along center floor
-        int pitGlow = p.remoteLinked ? 0xFF065F46 : (p.dockHovered ? 0xFF0369A1 : 0xFF0F172A);
-        drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                duMid - 0.088, dvMid - 0.007, duMid + 0.088, dvMid + 0.007,
-                0.010, 0.012, pitGlow);
+        // Stage 1 (bay 0.00 -> 0.50): Interlocking armored blast-gate shutters retract completely into side pockets
+        double doorOpen = smootherStep(Mth.clamp(bay / 0.50, 0.0, 1.0));
+        // Stage 2 (bay 0.34 -> 1.00): Precision machined vertical cartridge cradle rises cleanly from recessed shaft
+        double elev = smootherStep(Mth.clamp((bay - 0.34) / 0.66, 0.0, 1.0));
+        int dockAccent = p.remoteLinked ? 0xFF2EE6A0 : (p.dockHovered ? 0xFF38D6FF : 0xFF0E7FA8);
 
-        // Motorized rising vertical cartridge elevator cradle (retracted cleanly beneath closed blast gates when elev == 0!)
+        // Recessed dark carbon-weave shaft floor & sleek dark-titanium side linear guide tracks
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                du0 + 0.020, dv0 + 0.016, du1 - 0.020, dv1 - 0.016,
+                0.004, 0.009, TEX_CARBON, 0xFF64748B);
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                du0 + 0.020, dv0 + 0.018, du0 + 0.032, dv1 - 0.018,
+                0.009, 0.018, TEX_BRUSHED_METAL, 0xFF94A3B8);
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                du1 - 0.032, dv0 + 0.018, du1 - 0.020, dv1 - 0.018,
+                0.009, 0.018, TEX_BRUSHED_METAL, 0xFF94A3B8);
+        // Subtle recessed floor centerline optical track
+        int pitGlow = p.remoteLinked ? 0xFF0F7A53 : (p.dockHovered ? 0xFF0E7FA8 : 0xFF1B212B);
+        drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                duMid - 0.095, dvMid - 0.004, duMid + 0.095, dvMid + 0.004,
+                0.009, 0.011, pitGlow);
+
+        // Motorized rising vertical cartridge cradle (fully retracted under closed shutters when elev == 0)
         if (elev > 0.015) {
-            double eBase = 0.014;
-            double frontTop = eBase + elev * 0.062;
-            double rearTop = eBase + elev * 0.074;
-            double sideTop = eBase + elev * 0.056;
-            // Elevating carrier platform inside open bay
+            double eBase = 0.012;
+            double platTop = eBase + elev * 0.018;
+            double frontWallTop = eBase + elev * 0.052;
+            double rearWallTop = eBase + elev * 0.068;
+            double cheekTop = eBase + elev * 0.048;
+
+            // Dark anodized titanium carrier baseplate + brushed steel underside trim
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid - 0.132, dvMid - 0.086, duMid + 0.132, dvMid + 0.086,
-                    eBase, eBase + elev * 0.020, TEX_ARMOR, 0xFFFFFFFF);
-            // Front & Rear armored vertical cartridge slot walls
+                    duMid - 0.130, dvMid - 0.082, duMid + 0.130, dvMid + 0.082,
+                    eBase, platTop, TEX_DESK_MATTE, 0xFFCBD5E1);
+            // Low-profile front & taller back machined cartridge slot cheeks (clean brushed titanium, no wall seams!)
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid - 0.118, dvMid - 0.076, duMid + 0.118, dvMid - 0.026,
-                    eBase + elev * 0.012, frontTop, TEX_TOWER_PEDESTAL, 0xFFFFFFFF);
+                    duMid - 0.114, dvMid - 0.070, duMid + 0.114, dvMid - 0.030,
+                    platTop, frontWallTop, TEX_BRUSHED_METAL, 0xFF94A3B8);
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid - 0.118, dvMid + 0.026, duMid + 0.118, dvMid + 0.082,
-                    eBase + elev * 0.012, rearTop, TEX_TOWER_PEDESTAL, 0xFFFFFFFF);
-            // Left & Right end-cap shoulders
+                    duMid - 0.114, dvMid + 0.030, duMid + 0.114, dvMid + 0.076,
+                    platTop, rearWallTop, TEX_BRUSHED_METAL, 0xFF94A3B8);
+            // Tapered brushed-titanium end shoulders holding linear rail bushings
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid - 0.134, dvMid - 0.072, duMid - 0.104, dvMid + 0.076,
-                    eBase + elev * 0.012, sideTop, TEX_ARMOR, 0xFFE2E8F0);
+                    duMid - 0.132, dvMid - 0.064, duMid - 0.106, dvMid + 0.068,
+                    platTop, cheekTop, TEX_BRUSHED_METAL, 0xFF94A3B8);
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid + 0.104, dvMid - 0.072, duMid + 0.134, dvMid + 0.076,
-                    eBase + elev * 0.012, sideTop, TEX_ARMOR, 0xFFE2E8F0);
-            // Sleek thin micro-LED slot guide rims + 3 copper vertical contact pins (no chunky flat green bars!)
-            int rimCol = p.remoteLinked ? 0xFF10B981 : (p.dockHovered ? 0xFF38BDF8 : 0xFF0EA5E9);
+                    duMid + 0.106, dvMid - 0.064, duMid + 0.132, dvMid + 0.068,
+                    platTop, cheekTop, TEX_BRUSHED_METAL, 0xFF94A3B8);
+            // Razor-slim recessed micro-LED optical alignment strips along inner slot lip (3mm slim!)
             drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid - 0.084, dvMid - 0.028, duMid + 0.084, dvMid - 0.023,
-                    Math.max(eBase, frontTop - 0.002), frontTop + 0.0025, rimCol);
+                    duMid - 0.092, dvMid - 0.033, duMid + 0.092, dvMid - 0.029,
+                    Math.max(eBase, frontWallTop - 0.001), frontWallTop + 0.002, dockAccent);
             drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    duMid - 0.084, dvMid + 0.023, duMid + 0.084, dvMid + 0.028,
-                    Math.max(eBase, rearTop - 0.002), rearTop + 0.0025, rimCol);
-            for (double pxOff : new double[]{-0.048, 0.0, 0.048}) {
+                    duMid - 0.092, dvMid + 0.029, duMid + 0.092, dvMid + 0.033,
+                    Math.max(eBase, rearWallTop - 0.001), rearWallTop + 0.002, dockAccent);
+            // 5 precision warm-copper pogo data/power contact pins along rear cartridge bus
+            for (double pxOff : new double[]{-0.064, -0.032, 0.0, 0.032, 0.064}) {
                 drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                        duMid + pxOff - 0.011, dvMid + 0.016, duMid + pxOff + 0.011, dvMid + 0.026,
-                        eBase + elev * 0.018, eBase + elev * 0.062, TEX_COPPER, 0xFFFFFFFF);
+                        duMid + pxOff - 0.006, dvMid + 0.020, duMid + pxOff + 0.006, dvMid + 0.029,
+                        platTop + elev * 0.004, eBase + elev * 0.056, TEX_COPPER, 0xFFFFFFFF);
             }
 
-            // Motorized side clamping jaws rising with the elevator & closing smoothly to lock the upright remote
-            double jawSpread = (p.remoteLinked && ins < 0.72) ? (1.0 - ins / 0.72) * 0.032 : 0.0;
-            double jawGrip = smootherStep(Mth.clamp(p.dockAnim, 0.0, 1.0)) * 0.078 - jawSpread;
-            int jawTint = p.remoteLinked ? 0xFFBAE6FD : 0xFFE2E8F0;
-            double jL0 = duMid - 0.146 + jawGrip;
-            double jL1 = jL0 + 0.032;
-            double jR1 = duMid + 0.146 - jawGrip;
-            double jR0 = jR1 - 0.032;
-            double jBot = eBase + elev * 0.020;
-            double jTop = eBase + elev * 0.068;
+            // Dual-stage articulated side clamping jaws (dark titanium arms + precision copper grip pads)
+            double jawSpread = (p.remoteLinked && ins < 0.72) ? (1.0 - ins / 0.72) * 0.030 : 0.0;
+            double jawGrip = smootherStep(Mth.clamp(p.dockAnim, 0.0, 1.0)) * 0.076 - jawSpread;
+            int jawTint = p.remoteLinked ? 0xFFCBD5E1 : 0xFF94A3B8;
+            double jL0 = duMid - 0.144 + jawGrip;
+            double jL1 = jL0 + 0.028;
+            double jR1 = duMid + 0.144 - jawGrip;
+            double jR0 = jR1 - 0.028;
+            double jBot = platTop;
+            double jTop = eBase + elev * 0.062;
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    jL0, dvMid - 0.034, jL1, dvMid + 0.034,
+                    jL0, dvMid - 0.030, jL1, dvMid + 0.030,
                     jBot, jTop, TEX_BRUSHED_METAL, jawTint);
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    jL1 - 0.007, dvMid - 0.024, jL1 + 0.005, dvMid + 0.024,
-                    jBot + 0.004, jTop + 0.006, TEX_COPPER, 0xFFFFFFFF);
-            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    jR0, dvMid - 0.034, jR1, dvMid + 0.034,
-                    jBot, jTop, TEX_BRUSHED_METAL, jawTint);
-            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    jR0 - 0.005, dvMid - 0.024, jR0 + 0.007, dvMid + 0.024,
-                    jBot + 0.004, jTop + 0.006, TEX_COPPER, 0xFFFFFFFF);
+                    jL1 - 0.006, dvMid - 0.022, jL1 + 0.004, dvMid + 0.022,
+                    jBot + 0.004, jTop + 0.004, TEX_COPPER, 0xFFFFFFFF);
+            drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    jL0 + 0.004, dvMid - 0.014, jL0 + 0.009, dvMid + 0.014,
+                    jTop, jTop + 0.002, dockAccent);
 
-            // Slim optical data pulses traveling strictly along the rear fiber bus (v = 0.042..0.090)
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    jR0, dvMid - 0.030, jR1, dvMid + 0.030,
+                    jBot, jTop, TEX_BRUSHED_METAL, jawTint);
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    jR0 - 0.004, dvMid - 0.022, jR0 + 0.006, dvMid + 0.022,
+                    jBot + 0.004, jTop + 0.004, TEX_COPPER, 0xFFFFFFFF);
+            drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    jR1 - 0.009, dvMid - 0.014, jR1 - 0.004, dvMid + 0.014,
+                    jTop, jTop + 0.002, dockAccent);
+
+            // Slim optical telemetry packets travelling along rear fiber channel when remote engaged
             double plugEngage = p.remoteLinked ? Mth.clamp((ins - 0.50) / 0.50, 0.0, 1.0) : 0.0;
             if (p.remoteLinked && plugEngage > 0.45) {
                 for (int dp = 0; dp < 2; dp++) {
                     double phase = (p.timeSec * 2.2 + dp * 0.5) % 1.0;
                     double pyPulse = 0.044 + phase * 0.044;
-                    int pCol = p.armed ? 0xFFF59E0B : 0xFF38BDF8;
+                    int pCol = p.armed ? 0xFFFFB02E : 0xFF38D6FF;
                     drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                            duMid - 0.011, pyPulse, duMid + 0.011, pyPulse + 0.008,
-                            0.031, 0.034, pCol);
+                            duMid - 0.010, pyPulse, duMid + 0.010, pyPulse + 0.006,
+                            0.028, 0.031, pCol);
                 }
             }
         }
 
-        // Stage 1: Flush armored sliding blast-gate doors (retract completely into side rails when open!)
-        double doorMaxW = duMid - (du0 + 0.022);
+        // Stage 1: Interlocking beveled blast-gate shutters (retract 100% flush into side pockets when open!)
+        double doorMaxW = duMid - (du0 + 0.020);
         double doorSlide = doorOpen * doorMaxW;
         double doorW = Math.max(0.0, doorMaxW - doorSlide);
-        if (doorW > 0.012) {
-            double dLeftEnd = du0 + 0.022 + doorW;
-            double dRightStart = du1 - 0.022 - doorW;
-            double dFullW = (du1 - 0.022) - (du0 + 0.022);
-            double dFullH = (dv1 - 0.020) - (dv0 + 0.020);
+        if (doorW > 0.010) {
+            double dLeftEnd = du0 + 0.020 + doorW;
+            double dRightStart = du1 - 0.020 - doorW;
+            double dFullW = (du1 - 0.020) - (du0 + 0.020);
+            double dFullH = (dv1 - 0.018) - (dv0 + 0.018);
             float frac = (float) Mth.clamp(doorW / Math.max(0.01, doorMaxW), 0.05, 1.0);
             float uHalf = 0.5f * (float) Math.min(1.0, dFullW / Math.max(0.01, dFullH));
             float vHalf = 0.5f * (float) Math.min(1.0, dFullH / Math.max(0.01, dFullW));
             drawTexturedPanelPlateUV(poseStack, buffer, refOrigin, deskLeft,
-                    du0 + 0.022, dv0 + 0.020, dLeftEnd, dv1 - 0.020,
-                    0.032, 0.042, TEX_BULKHEAD, 0xFFE2E8F0,
+                    du0 + 0.020, dv0 + 0.018, dLeftEnd, dv1 - 0.018,
+                    0.028, 0.036, TEX_DOCK_CRADLE, 0xFFE2E8F0,
                     0.5f - uHalf * frac, 0.5f - vHalf, 0.5f, 0.5f + vHalf);
+            // Machined interlock bevel lip + hairline neon seam along meeting edge
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    Math.max(du0 + 0.020, dLeftEnd - 0.010), dv0 + 0.020, dLeftEnd, dv1 - 0.020,
+                    0.036, 0.039, TEX_BRUSHED_METAL, 0xFF94A3B8);
             drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    Math.max(du0 + 0.022, dLeftEnd - 0.008), dv0 + 0.026, dLeftEnd, dv1 - 0.026,
-                    0.033, 0.044, dockCrossCol);
+                    Math.max(du0 + 0.020, dLeftEnd - 0.004), dv0 + 0.032, dLeftEnd, dv1 - 0.032,
+                    0.039, 0.041, dockAccent);
+
             drawTexturedPanelPlateUV(poseStack, buffer, refOrigin, deskLeft,
-                    dRightStart, dv0 + 0.020, du1 - 0.022, dv1 - 0.020,
-                    0.032, 0.042, TEX_BULKHEAD, 0xFFE2E8F0,
+                    dRightStart, dv0 + 0.018, du1 - 0.020, dv1 - 0.018,
+                    0.028, 0.036, TEX_DOCK_CRADLE, 0xFFE2E8F0,
                     0.5f, 0.5f - vHalf, 0.5f + uHalf * frac, 0.5f + vHalf);
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskLeft,
+                    dRightStart, dv0 + 0.020, Math.min(du1 - 0.020, dRightStart + 0.010), dv1 - 0.020,
+                    0.036, 0.039, TEX_BRUSHED_METAL, 0xFF94A3B8);
             drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                    dRightStart, dv0 + 0.026, Math.min(du1 - 0.022, dRightStart + 0.008), dv1 - 0.026,
-                    0.033, 0.044, dockCrossCol);
+                    dRightStart, dv0 + 0.032, Math.min(du1 - 0.020, dRightStart + 0.004), dv1 - 0.032,
+                    0.039, 0.041, dockAccent);
         }
 
-        // Compact front status pip centered cleanly ABOVE z1_dock_trim (zero Z-fighting!)
-        int ledCol = p.remoteLinked ? ConsoleHubLayout.SAO_READY : (p.dockHovered ? ConsoleHubLayout.SAO_CYAN : ConsoleHubLayout.SAO_GOLD);
+        // Flush front dock status micro-bar centered neatly on front lip
+        int ledCol = p.remoteLinked ? 0xFF2EE6A0 : (p.dockHovered ? 0xFF38D6FF : 0xFFFFB02E);
         drawPanelPlate(poseStack, buffer, refOrigin, deskLeft,
-                duMid - 0.055, dv0 + 0.006, duMid + 0.055, dv0 + 0.018, 0.019, 0.023, ledCol);
+                duMid - 0.052, dv0 + 0.006, duMid + 0.052, dv0 + 0.014, 0.018, 0.021, ledCol);
         if (p.remoteLinked && ins > 0.02 && ins < 0.94) {
             double beamAlpha = Math.sin(ins * Math.PI);
-            int beamCol = ((int) (175 * beamAlpha) << 24) | 0x38BDF8;
+            int beamCol = ((int) (175 * beamAlpha) << 24) | 0x38D6FF;
             Vec3 dBot = deskLeft.panelPoint(duMid, dvMid, 0.03).subtract(refOrigin);
             Vec3 dTop = dBot.add(0.0, 0.34 * (1.0 - ins * 0.5), 0.0);
             Vec3 rx = deskLeft.rightAxis().scale(0.024);
@@ -696,17 +714,17 @@ public final class HubRenderHelper {
             emitQuadGradient(poseStack, holoVc, dBot.subtract(fx), dBot.add(fx), dTop.add(fx), dTop.subtract(fx), beamCol, (0x18 << 24) | 0x7DD3FC);
 
             double ringR = Mth.lerp(ins, 0.13, 0.045);
-            int ringCol = ((int) (210 * beamAlpha) << 24) | 0x10B981;
+            int ringCol = ((int) (210 * beamAlpha) << 24) | 0x2EE6A0;
             drawHorizontalDeckRing(poseStack, holoVc, dBot.add(0.0, 0.02, 0.0), basis, ringR, ringR + 0.016, ringCol, 12);
         }
         if (p.dockHovered) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskLeft,
                     du0 + 0.01, dv0 + 0.008, du1 - 0.01, dv1 - 0.008,
-                    0.043, p.remoteLinked ? 0xFF10B981 : 0xFF38BDF8);
+                    0.042, p.remoteLinked ? 0xFF2EE6A0 : 0xFF38D6FF);
         }
 
         // =========================================================================
-        // ZONE B (CENTER 0 deg): Safety Lever + Hero Launch + Main Jog Wheel + Wide Abort
+        // ZONE B (CENTER 0 deg): Guarded T-Handle Safety Lever + 3-Tier Hero Launch + Shuttle Jog + Armored Abort
         // =========================================================================
         double su0 = ConsoleHubLayout.Z2_SAFE_X0;
         double su1 = ConsoleHubLayout.Z2_SAFE_X1;
@@ -715,123 +733,196 @@ public final class HubRenderHelper {
         double swMidU = (su0 + su1) * 0.5;
         double swMidV = (sv0 + sv1) * 0.5;
 
+        // CNC-machined gated safety baseplate + twin fighter-jet protective side guard cheeks
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                swMidU - 0.052, swMidV - 0.082, swMidU + 0.052, swMidV + 0.082,
-                0.020, 0.032, TEX_SAFETY_PLATE, 0xFFFFFFFF);
+                swMidU - 0.068, swMidV - 0.088, swMidU + 0.068, swMidV + 0.088,
+                0.020, 0.030, TEX_SAFETY_PLATE, 0xFFFFFFFF);
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                swMidU - 0.030, swMidV - 0.014, swMidU + 0.030, swMidV + 0.014,
-                0.030, 0.042, TEX_BRUSHED_METAL, 0xFFFFFFFF);
+                swMidU - 0.068, swMidV - 0.084, swMidU - 0.052, swMidV + 0.084,
+                0.030, 0.048, TEX_BRUSHED_METAL, 0xFFCBD5E1);
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                swMidU + 0.052, swMidV - 0.084, swMidU + 0.068, swMidV + 0.084,
+                0.030, 0.048, TEX_BRUSHED_METAL, 0xFFCBD5E1);
+        // Central pivot trunnion block (clean brushed gunmetal, no wall seams)
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                swMidU - 0.032, swMidV - 0.016, swMidU + 0.032, swMidV + 0.016,
+                0.030, 0.044, TEX_BRUSHED_METAL, 0xFF64748B);
 
-        double leverAngle = (smootherStep(p.armAnim) - 0.5) * 1.26;
+        // Twin-rod articulated titanium lever arm + wide machined T-handle bar with copper end caps
+        double leverAngle = (smootherStep(p.armAnim) - 0.5) * 1.24;
+        int shaftCol = p.safetyHovered ? 0xFFFFFFFF : 0xFFCBD5E1;
         drawAngledLeverBox(poseStack, buffer, refOrigin, basis,
-                ConsoleHubLayout.SAFE_U - 0.016, ConsoleHubLayout.SAFE_U + 0.016, ConsoleHubLayout.SAFE_V,
-                ConsoleHubLayout.DECK_Y + 0.034, 0.068, 0.026, leverAngle,
-                TEX_BRUSHED_METAL, p.safetyHovered ? 0xFFFFFFFF : 0xFFE2E8F0);
+                ConsoleHubLayout.SAFE_U - 0.024, ConsoleHubLayout.SAFE_U - 0.008, ConsoleHubLayout.SAFE_V,
+                ConsoleHubLayout.DECK_Y + 0.034, 0.066, 0.014, leverAngle,
+                TEX_BRUSHED_METAL, shaftCol);
         drawAngledLeverBox(poseStack, buffer, refOrigin, basis,
-                ConsoleHubLayout.SAFE_U - 0.028, ConsoleHubLayout.SAFE_U + 0.028, ConsoleHubLayout.SAFE_V,
-                ConsoleHubLayout.DECK_Y + 0.034 + 0.054, 0.024, 0.034, leverAngle,
+                ConsoleHubLayout.SAFE_U + 0.008, ConsoleHubLayout.SAFE_U + 0.024, ConsoleHubLayout.SAFE_V,
+                ConsoleHubLayout.DECK_Y + 0.034, 0.066, 0.014, leverAngle,
+                TEX_BRUSHED_METAL, shaftCol);
+        // Machined dark-titanium T-handle crossbar + copper grip ends
+        drawAngledLeverBox(poseStack, buffer, refOrigin, basis,
+                ConsoleHubLayout.SAFE_U - 0.042, ConsoleHubLayout.SAFE_U + 0.042, ConsoleHubLayout.SAFE_V,
+                ConsoleHubLayout.DECK_Y + 0.034 + 0.056, 0.022, 0.028, leverAngle,
+                TEX_ROCKER_MODULE, p.armed ? 0xFFE2E8F0 : 0xFFCBD5E1);
+        drawAngledLeverBox(poseStack, buffer, refOrigin, basis,
+                ConsoleHubLayout.SAFE_U - 0.050, ConsoleHubLayout.SAFE_U - 0.040, ConsoleHubLayout.SAFE_V,
+                ConsoleHubLayout.DECK_Y + 0.034 + 0.054, 0.026, 0.030, leverAngle,
                 TEX_COPPER, 0xFFFFFFFF);
+        drawAngledLeverBox(poseStack, buffer, refOrigin, basis,
+                ConsoleHubLayout.SAFE_U + 0.040, ConsoleHubLayout.SAFE_U + 0.050, ConsoleHubLayout.SAFE_V,
+                ConsoleHubLayout.DECK_Y + 0.034 + 0.054, 0.026, 0.030, leverAngle,
+                TEX_COPPER, 0xFFFFFFFF);
+        // Slim glowing status pip embedded into T-handle top
+        drawAngledLeverBox(poseStack, buffer, refOrigin, basis,
+                ConsoleHubLayout.SAFE_U - 0.024, ConsoleHubLayout.SAFE_U + 0.024, ConsoleHubLayout.SAFE_V,
+                ConsoleHubLayout.DECK_Y + 0.034 + 0.074, 0.006, 0.010, leverAngle,
+                WHITE_TEX, p.armed ? 0xFF2EE6A0 : 0xFFFFB02E);
 
+        // Flush ARMED (top emerald) / SAFE (bottom crimson-amber) indicator slits
         drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                swMidU - 0.034, sv1 - 0.032, swMidU + 0.034, sv1 - 0.016,
-                0.026, 0.035, p.armed ? 0xFF22C55E : 0xFF14532D);
+                swMidU - 0.034, sv1 - 0.026, swMidU + 0.034, sv1 - 0.017,
+                0.028, 0.033, p.armed ? 0xFF2EE6A0 : 0xFF134E3A);
         drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                swMidU - 0.034, sv0 + 0.016, swMidU + 0.034, sv0 + 0.032,
-                0.026, 0.035, !p.armed ? (p.safetyHovered ? 0xFFF59E0B : 0xFFEF4444) : 0xFF450A0A);
+                swMidU - 0.034, sv0 + 0.017, swMidU + 0.034, sv0 + 0.026,
+                0.028, 0.033, !p.armed ? (p.safetyHovered ? 0xFFFFB02E : 0xFFFF4D5A) : 0xFF45141A);
         if (p.safetyHovered) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskCenter,
                     su0 + 0.008, sv0 + 0.006, su1 - 0.008, sv1 - 0.006,
-                    0.040, p.armed ? 0xFF22C55E : 0xFFF59E0B);
+                    0.048, p.armed ? 0xFF2EE6A0 : 0xFFFFB02E);
         }
 
-        // Zone B Hero Launch Switch (Enlarged monumental switch on deep center deck)
+        // Zone B Hero Launch Switch (Heavy stepped armored bezel + 3-tier machined military crimson plunger)
         double lu0 = ConsoleHubLayout.Z2_LAUNCH_X0;
         double lu1 = ConsoleHubLayout.Z2_LAUNCH_X1;
         double luMid = (lu0 + lu1) * 0.5;
-        double pressDrop = p.launchPressAnim * 0.024;
+        double pressDrop = p.launchPressAnim * 0.022;
+        // Heavy stepped outer housing collar + 4 corner titanium hold-down bolts
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                luMid - 0.092, swMidV - 0.072, luMid + 0.092, swMidV + 0.072,
-                0.022, 0.038, TEX_LAUNCH_HOUSING, 0xFFFFFFFF);
+                luMid - 0.112, swMidV - 0.088, luMid + 0.112, swMidV + 0.088,
+                0.022, 0.036, TEX_LAUNCH_HOUSING, 0xFFFFFFFF);
+        for (double bx : new double[]{luMid - 0.096, luMid + 0.096}) {
+            for (double by : new double[]{swMidV - 0.072, swMidV + 0.072}) {
+                drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                        bx - 0.009, by - 0.009, bx + 0.009, by + 0.009,
+                        0.036, 0.043, TEX_BRUSHED_METAL, 0xFFE2E8F0);
+            }
+        }
+        // Recessed dark switch neck shaft
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                luMid - 0.044, swMidV - 0.036, luMid + 0.044, swMidV + 0.036,
-                0.034, Math.max(0.036, 0.052 - pressDrop), TEX_BRUSHED_METAL, 0xFFE2E8F0);
-        int capTint = p.armed ? (p.launchHovered ? 0xFFFFFFFF : 0xFFFFE4E6) : (p.launchHovered ? 0xFFD1D5DB : 0xFF9CA3AF);
-        double skirtBot = Math.max(0.030, 0.048 - pressDrop);
-        double skirtTop = Math.max(0.038, 0.068 - pressDrop);
+                luMid - 0.056, swMidV - 0.046, luMid + 0.056, swMidV + 0.046,
+                0.034, Math.max(0.036, 0.050 - pressDrop), TEX_BRUSHED_METAL, 0xFF94A3B8);
+        // 3-tier tactile crimson launch plunger (anodized lower skirt + glowing perimeter ring + beveled cap)
+        int capTint = p.armed ? (p.launchHovered ? 0xFFFFFFFF : 0xFFFFE4E6) : (p.launchHovered ? 0xFFCBD5E1 : 0xFF7B8594);
+        double skirtBot = Math.max(0.032, 0.046 - pressDrop);
+        double skirtTop = Math.max(0.042, 0.064 - pressDrop);
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                luMid - 0.096, swMidV - 0.074, luMid + 0.096, swMidV + 0.074,
-                skirtBot, skirtTop, TEX_LAUNCH_HOUSING, 0xFFFFFFFF);
+                luMid - 0.086, swMidV - 0.068, luMid + 0.086, swMidV + 0.068,
+                skirtBot, skirtTop, TEX_BRUSHED_METAL, 0xFF64748B);
+        // Subtle glowing perimeter authorization ring under crimson dome
+        int launchRingCol = p.armed ? 0xFFFF4D5A : 0xFF475569;
+        drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                luMid - 0.080, swMidV - 0.062, luMid + 0.080, swMidV + 0.062,
+                skirtTop, skirtTop + 0.004, launchRingCol);
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                luMid - 0.078, swMidV - 0.060, luMid + 0.078, swMidV + 0.060,
-                skirtTop, skirtTop + 0.020, TEX_LAUNCH_CAP, capTint);
+                luMid - 0.074, swMidV - 0.056, luMid + 0.074, swMidV + 0.056,
+                skirtTop + 0.004, skirtTop + 0.020, TEX_LAUNCH_CAP, capTint);
+        // Twin machined rear hinge knuckles (copper pin inside brushed steel clevis)
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                lu0 + 0.024, sv1 - 0.018, lu1 - 0.024, sv1,
-                0.024, 0.044, TEX_COPPER, 0xFFFFFFFF);
+                lu0 + 0.024, sv1 - 0.022, lu0 + 0.068, sv1 - 0.002,
+                0.024, 0.046, TEX_BRUSHED_METAL, 0xFFE2E8F0);
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                lu1 - 0.068, sv1 - 0.022, lu1 - 0.024, sv1 - 0.002,
+                0.024, 0.046, TEX_BRUSHED_METAL, 0xFFE2E8F0);
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                lu0 + 0.068, sv1 - 0.017, lu1 - 0.068, sv1 - 0.007,
+                0.032, 0.044, TEX_COPPER, 0xFFFFFFFF);
         if (p.launchHovered) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskCenter,
                     lu0 + 0.008, sv0 + 0.006, lu1 - 0.008, sv1 - 0.006,
-                    0.034, p.armed ? 0xFFEF4444 : 0xFFF59E0B);
+                    0.038, p.armed ? 0xFFFF4D5A : 0xFFFFB02E);
         }
         if (p.drawGlassCover) {
             drawPhysicalDeckOverlayGlass(poseStack, buffer, refOrigin, basis, p.armAnim, p.launchHovered);
         }
 
-        // Zone B Main Jog/Shuttle Wheel (Enlarged CAD Zone B focal dial)
+        // Zone B Main Jog/Shuttle Wheel (Stepped recessed bezel + multi-tiered tactile rotary shuttle dial)
         double ju0 = ConsoleHubLayout.Z2_JOG_X0;
         double ju1 = ConsoleHubLayout.Z2_JOG_X1;
         double juMid = (ju0 + ju1) * 0.5;
+        // Stepped recessed encoder well + outer dark bezel (dedicated matte metal, no hull armor)
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                juMid - 0.092, swMidV - 0.086, juMid + 0.092, swMidV + 0.086,
-                0.022, 0.040, TEX_ARMOR, 0xFFFFFFFF);
+                juMid - 0.094, swMidV - 0.088, juMid + 0.094, swMidV + 0.088,
+                0.022, 0.036, TEX_DESK_MATTE, 0xFFCBD5E1);
+        // Outer knurled dark-titanium shuttle ring
+        double jogTop = p.jogHovered ? 0.062 : 0.056;
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                juMid - 0.068, swMidV - 0.066, juMid + 0.068, swMidV + 0.066,
-                0.040, p.jogHovered ? 0.066 : 0.060, TEX_JOG_WHEEL, p.jogHovered ? 0xFFFFFFFF : 0xFFE2E8F0);
+                juMid - 0.070, swMidV - 0.068, juMid + 0.070, swMidV + 0.068,
+                0.036, jogTop, TEX_JOG_WHEEL, p.jogHovered ? 0xFFFFFFFF : 0xFFE2E8F0);
+        // Recessed brushed-steel inner finger-spinner crown
+        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                juMid - 0.046, swMidV - 0.044, juMid + 0.046, swMidV + 0.044,
+                jogTop, jogTop + 0.008, TEX_BRUSHED_METAL, 0xFFCBD5E1);
+        // Glowing radial index pip tracking jogAngle cleanly
         double pipAng = p.jogAngle;
-        double pipX = juMid + Math.sin(pipAng) * 0.042;
-        double pipY = swMidV + Math.cos(pipAng) * 0.040;
+        double pipX = juMid + Math.sin(pipAng) * 0.034;
+        double pipY = swMidV + Math.cos(pipAng) * 0.032;
         drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                pipX - 0.011, pipY - 0.011, pipX + 0.011, pipY + 0.011,
-                0.060, 0.070, p.armed ? 0xFFF59E0B : 0xFF38BDF8);
-        // 12-segment radial LED encoder arc around Jog/Shuttle Wheel bezel
+                pipX - 0.008, pipY - 0.008, pipX + 0.008, pipY + 0.008,
+                jogTop + 0.007, jogTop + 0.012, p.armed ? 0xFFFFB02E : 0xFF38D6FF);
+        // 12-segment micro-LED encoder arc recessed flush into outer collar
         double normJog = ((pipAng % (Math.PI * 2.0)) + Math.PI * 2.0) % (Math.PI * 2.0);
         int activeTicks = Math.max(1, Math.min(12, (int) Math.round((normJog / (Math.PI * 2.0)) * 12.0)));
-        int jogOnCol = p.armed ? 0xFFF59E0B : (p.jogHovered ? 0xFF7DD3FC : 0xFF38BDF8);
+        int jogOnCol = p.armed ? 0xFFFFB02E : (p.jogHovered ? 0xFF7DD3FC : 0xFF38D6FF);
         for (int t = 0; t < 12; t++) {
             double ta = (t * Math.PI * 2.0) / 12.0;
-            double tx = juMid + Math.sin(ta) * 0.078;
-            double ty = swMidV + Math.cos(ta) * 0.074;
+            double tx = juMid + Math.sin(ta) * 0.080;
+            double ty = swMidV + Math.cos(ta) * 0.076;
             boolean lit = t < activeTicks || (p.jogHovered && (t % 2 == 0));
             drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                    tx - 0.006, ty - 0.006, tx + 0.006, ty + 0.006,
-                    0.040, 0.046, lit ? jogOnCol : 0xFF1E293B);
+                    tx - 0.005, ty - 0.005, tx + 0.005, ty + 0.005,
+                    0.036, 0.040, lit ? jogOnCol : 0xFF1B212B);
         }
         if (p.jogHovered) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskCenter,
                     ju0 + 0.008, sv0 + 0.006, ju1 - 0.008, sv1 - 0.006,
-                    0.032, 0xFF38BDF8);
+                    0.038, 0xFF38D6FF);
         }
 
-        // Wide Emergency Abort Bar along front palm edge of Zone B
+        // Wide Emergency Abort Bar (Armored end clevises + stepped ergonomic crimson palm strike bar)
         double abU0 = ConsoleHubLayout.Z2_ABORT_X0;
         double abU1 = ConsoleHubLayout.Z2_ABORT_X1;
         double ab0 = ConsoleHubLayout.Z2_ABORT_Y0;
         double ab1 = ConsoleHubLayout.Z2_ABORT_Y1;
-        double abDip = p.abortPressAnim * 0.014;
-        double abTop = Math.max(0.024, (p.abortHovered ? 0.048 : 0.042) - abDip);
-        int abortBodyCol = p.abortHovered ? 0xFFFFFFFF : (p.hasActiveStrikes ? 0xFFFEE2E2 : 0xFFE2E8F0);
+        double abDip = p.abortPressAnim * 0.013;
+        double abTop = Math.max(0.026, (p.abortHovered ? 0.048 : 0.043) - abDip);
+        int abortBodyCol = p.abortHovered ? 0xFFFFFFFF : (p.hasActiveStrikes ? 0xFFFFE4E6 : 0xFFE2E8F0);
+        // Dark anodized safety trough under bar
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                abU0 + 0.024, ab0 + 0.008, abU1 - 0.024, ab1 - 0.008,
-                0.020, abTop, TEX_ABORT_BAR, abortBodyCol);
+                abU0 + 0.006, ab0 + 0.006, abU1 - 0.006, ab1 - 0.006,
+                0.020, 0.026, TEX_DESK_MATTE, 0xFF94A3B8);
+        // Ergonomic stepped abort strike bar + twin glowing micro-LED caution slits on top bevel
         drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                abU0 + 0.008, ab0 + 0.012, abU0 + 0.026, ab1 - 0.012,
-                0.022, 0.038, TEX_COPPER, 0xFFFFFFFF);
-        drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
-                abU1 - 0.026, ab0 + 0.012, abU1 - 0.008, ab1 - 0.012,
-                0.022, 0.038, TEX_COPPER, 0xFFFFFFFF);
+                abU0 + 0.032, ab0 + 0.012, abU1 - 0.032, ab1 - 0.012,
+                0.026, abTop, TEX_ABORT_BAR, abortBodyCol);
+        int abortLed = p.hasActiveStrikes
+                ? (((int) (p.timeSec * 8) % 2 == 0) ? 0xFFFF4D5A : 0xFFFFB02E)
+                : (p.abortHovered ? 0xFFFF4D5A : 0xFF8F1D28);
+        drawPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                abU0 + 0.065, ab1 - 0.022, abU1 - 0.065, ab1 - 0.016,
+                abTop, abTop + 0.003, abortLed);
+        // Armored left & right pivot guard brackets with copper hinge pins (clean brushed gunmetal)
+        for (double sideX : new double[]{abU0 + 0.008, abU1 - 0.034}) {
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                    sideX, ab0 + 0.008, sideX + 0.026, ab1 - 0.008,
+                    0.026, 0.044, TEX_BRUSHED_METAL, 0xFF64748B);
+            drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskCenter,
+                    sideX + 0.005, ab0 + 0.016, sideX + 0.021, ab1 - 0.016,
+                    0.044, 0.049, TEX_COPPER, 0xFFFFFFFF);
+        }
         if (p.abortHovered || p.hasActiveStrikes) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskCenter,
                     abU0 + 0.006, ab0 + 0.004, abU1 - 0.006, ab1 - 0.004,
-                    0.028, 0xFFEF4444);
+                    0.030, 0xFFFF4D5A);
         }
 
         // =========================================================================
@@ -855,10 +946,10 @@ public final class HubRenderHelper {
                 int keyCapTint = scanHot ? 0xFF94A3B8 : (isExe ? 0xFF1E3A34 : (isClr ? 0xFF453018 : (p.keypadHovered ? 0xFF475569 : 0xFF334155)));
                 double dip = scanHot ? 0.004 : keyDip;
                 double capTop = Math.max(0.042, 0.051 - dip);
-                // 1. Dark gunmetal recessed key socket collar
+                // 1. Dark anodized recessed key socket collar
                 drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
                         kx0, ky0, kx1, ky1,
-                        0.035, 0.042, TEX_ARMOR, 0xFF475569);
+                        0.035, 0.042, TEX_DESK_MATTE, 0xFF64748B);
                 // 2. Inset beveled metallic tactile keycap
                 drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
                         kx0 + 0.006, ky0 + 0.007, kx1 - 0.006, ky1 - 0.007,
@@ -869,13 +960,18 @@ public final class HubRenderHelper {
                         capTop, capTop + 0.0025, keyLedCol);
             }
         }
-        for (double rOff : new double[]{0.10, 0.26}) {
+        // Twin precision dark-titanium micro-encoder knobs along upper keypad header
+        for (int idxR = 0; idxR < 2; idxR++) {
+            double rOff = idxR == 0 ? 0.10 : 0.26;
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
-                    ku0 + rOff - 0.028, kv1 - 0.095, ku0 + rOff + 0.028, kv1 - 0.038,
-                    0.036, 0.052, TEX_BRUSHED_METAL, 0xFFE2E8F0);
+                    ku0 + rOff - 0.026, kv1 - 0.094, ku0 + rOff + 0.026, kv1 - 0.040,
+                    0.036, 0.048, TEX_DESK_MATTE, 0xFFCBD5E1);
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, deskRight,
-                    ku0 + rOff - 0.016, kv1 - 0.082, ku0 + rOff + 0.016, kv1 - 0.050,
-                    0.052, 0.062, TEX_ROCKER_MODULE, 0xFFFFFFFF);
+                    ku0 + rOff - 0.017, kv1 - 0.084, ku0 + rOff + 0.017, kv1 - 0.050,
+                    0.048, 0.060, TEX_BRUSHED_METAL, 0xFF94A3B8);
+            drawPanelPlate(poseStack, buffer, refOrigin, deskRight,
+                    ku0 + rOff - 0.011, kv1 - 0.056, ku0 + rOff + 0.011, kv1 - 0.052,
+                    0.060, 0.063, idxR == 0 ? 0xFF38D6FF : 0xFFFFB02E);
         }
         if (p.keypadHovered) {
             drawBayHoverRim(poseStack, buffer, refOrigin, deskRight,
@@ -1017,7 +1113,7 @@ public final class HubRenderHelper {
                 ConsoleHubLayout.Z1_FILMS_X1, ConsoleHubLayout.Z2_CINEMA_X1, ConsoleHubLayout.Z1_SATCAM_X1
         };
         int[] hoverCols = {
-                0xFF38BDF8, 0xFF10B981, 0xFFEF4444, 0xFF7DD3FC, 0xFFF59E0B, 0xFFA855F7
+                0xFF38D6FF, 0xFF2EE6A0, 0xFFFF4D5A, 0xFF38D6FF, 0xFFFFB02E, 0xFF2EE6A0
         };
 
         for (int idx = 0; idx < 6; idx++) {
@@ -1033,99 +1129,114 @@ public final class HubRenderHelper {
             double[] wuv = ConsoleHubLayout.rearSwitchWorldUV(idx);
             boolean hov = s.hoveredRearIndex == idx;
             double dip = (s.rearPressAnim > 0.01 && Math.hypot(s.rearPressU - wuv[0], s.rearPressV - wuv[1]) < 0.16)
-                    ? (s.rearPressAnim * 0.012) : 0.0;
+                    ? (s.rearPressAnim * 0.011) : 0.0;
 
-            // Dedicated recessed rocker module shroud
+            // Sleek dark anodized titanium recessed switch socket collar (clean matte metal, zero wall seams!)
             drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                    pu0 + 0.020, rv0 + 0.016, pu1 - 0.020, rv1 - 0.016,
-                    yBase + 0.012, yBase + 0.022, TEX_ROCKER_MODULE, 0xFFFFFFFF);
+                    pu0 + 0.018, rv0 + 0.015, pu1 - 0.018, rv1 - 0.015,
+                    yBase + 0.012, yBase + 0.021, TEX_DESK_MATTE, 0xFFCBD5E1);
 
             switch (idx) {
                 case 0 -> {
-                    // R0: Dual-Split Mode Rocker [2D MAP | 3D LIVE]
-                    int modeLed = s.live3DMode ? 0xFF38BDF8 : 0xFF10B981;
-                    double tiltL = s.live3DMode ? 0.026 : 0.036;
-                    double tiltR = s.live3DMode ? 0.036 : 0.026;
+                    // R0: Dual-Split Aerospace See-Saw Rocker [2D MAP | 3D LIVE] with slim edge LEDs
+                    double tiltL = s.live3DMode ? 0.027 : 0.037;
+                    double tiltR = s.live3DMode ? 0.037 : 0.027;
                     drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.028, rv0 + 0.026, pMid - 0.008, rv1 - 0.026,
-                            yBase + 0.018, yBase + tiltL - dip, TEX_ROCKER_MODULE, s.live3DMode ? 0xFF94A3B8 : 0xFFBAE6FD);
+                            pu0 + 0.026, rv0 + 0.024, pMid - 0.005, rv1 - 0.024,
+                            yBase + 0.020, yBase + tiltL - dip, TEX_ROCKER_MODULE, s.live3DMode ? 0xFF64748B : 0xFFE2E8F0);
                     drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid + 0.008, rv0 + 0.026, pu1 - 0.028, rv1 - 0.026,
-                            yBase + 0.018, yBase + tiltR - dip, TEX_ROCKER_MODULE, s.live3DMode ? 0xFF7DD3FC : 0xFF94A3B8);
+                            pMid + 0.005, rv0 + 0.024, pu1 - 0.026, rv1 - 0.024,
+                            yBase + 0.020, yBase + tiltR - dip, TEX_ROCKER_MODULE, s.live3DMode ? 0xFFE2E8F0 : 0xFF64748B);
+                    // Slim indicator strip on active side only
                     drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.034, rv0 + 0.020, pu1 - 0.034, rv0 + 0.032,
-                            yBase + 0.020, yBase + 0.030 - dip, modeLed);
+                            pu0 + 0.034, rv0 + 0.030, pMid - 0.012, rv0 + 0.037,
+                            yBase + tiltL - dip, yBase + tiltL + 0.0025 - dip, s.live3DMode ? 0xFF1E293B : 0xFF2EE6A0);
+                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pMid + 0.012, rv0 + 0.030, pu1 - 0.034, rv0 + 0.037,
+                            yBase + tiltR - dip, yBase + tiltR + 0.0025 - dip, s.live3DMode ? 0xFF38D6FF : 0xFF1E293B);
                 }
                 case 1 -> {
-                    // R1: Heavy Break-Blocks Breaker Toggle
-                    int brkCol = s.breakBlocks ? 0xFF10B981 : 0xFF38BDF8;
+                    // R1: Guarded Missile Breaker Toggle (twin steel side cheeks + flipping metallic toggle bat)
+                    int brkCol = s.breakBlocks ? 0xFF2EE6A0 : 0xFF38D6FF;
                     drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid - 0.042, rv0 + 0.026, pMid + 0.042, rv1 - 0.026,
-                            yBase + 0.018, yBase + 0.028, TEX_SAFETY_PLATE, 0xFFFFFFFF);
-                    double batV0 = s.breakBlocks ? rvMid : (rv0 + 0.024);
-                    double batV1 = s.breakBlocks ? (rv1 - 0.024) : rvMid;
+                            pMid - 0.048, rv0 + 0.022, pMid + 0.048, rv1 - 0.022,
+                            yBase + 0.020, yBase + 0.027, TEX_SAFETY_PLATE, 0xFFFFFFFF);
+                    // Twin side guard cheeks
                     drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid - 0.026, batV0, pMid + 0.026, batV1,
-                            yBase + 0.026, yBase + 0.054 - dip, TEX_BRUSHED_METAL, 0xFFFFFFFF);
+                            pMid - 0.048, rv0 + 0.024, pMid - 0.036, rv1 - 0.024,
+                            yBase + 0.027, yBase + 0.040, TEX_BRUSHED_METAL, 0xFF94A3B8);
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pMid + 0.036, rv0 + 0.024, pMid + 0.048, rv1 - 0.024,
+                            yBase + 0.027, yBase + 0.040, TEX_BRUSHED_METAL, 0xFF94A3B8);
+                    double batV0 = s.breakBlocks ? (rvMid - 0.004) : (rv0 + 0.026);
+                    double batV1 = s.breakBlocks ? (rv1 - 0.026) : (rvMid + 0.004);
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pMid - 0.022, batV0, pMid + 0.022, batV1,
+                            yBase + 0.027, yBase + 0.052 - dip, TEX_BRUSHED_METAL, 0xFFE2E8F0);
                     drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid - 0.020, batV0 + 0.005, pMid + 0.020, batV1 - 0.005,
-                            yBase + 0.053 - dip, yBase + 0.060 - dip, brkCol);
+                            pMid - 0.016, batV0 + 0.008, pMid + 0.016, batV0 + 0.015,
+                            yBase + 0.052 - dip, yBase + 0.055 - dip, brkCol);
                     drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.034, rv0 + 0.020, pu1 - 0.034, rv0 + 0.030,
-                            yBase + 0.020, yBase + 0.028, brkCol);
+                            pu0 + 0.034, rv0 + 0.018, pu1 - 0.034, rv0 + 0.024,
+                            yBase + 0.021, yBase + 0.024, brkCol);
                 }
                 case 2 -> {
-                    // R2: Erase-All Crimson Launch-Style Keycap
+                    // R2: Recessed Tactical ERASE Switch (armored protective surround + slim crimson indicator rim)
                     float pulse = 0.72f + 0.28f * (float) Math.sin(s.timeSec * 6.0);
-                    int erTint = !s.eraseAllowed ? 0xFF64748B : (s.eraseAll ? 0xFFFFFFFF : 0xFFCBD5E1);
-                    int erLed = !s.eraseAllowed ? 0xFF475569 : (s.eraseAll ? (0xFF000000 | ((int) (255 * pulse) << 16) | 0x3333) : 0xFFF59E0B);
-                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.030, rv0 + 0.024, pu1 - 0.030, rv1 - 0.024,
-                            yBase + 0.018, yBase + 0.040 - dip, TEX_LAUNCH_HOUSING, erTint);
-                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid - 0.052, rvMid - 0.024, pMid + 0.052, rvMid + 0.024,
-                            yBase + 0.038 - dip, yBase + 0.048 - dip, erLed);
-                }
-                case 3 -> {
-                    // R3: Films-for-All Comms Uplink Rocker + Twin Micro-Antennae
-                    int filmLed = s.filmsForAll ? 0xFF38BDF8 : 0xFF64748B;
-                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.030, rv0 + 0.026, pu1 - 0.030, rv1 - 0.036,
-                            yBase + 0.018, yBase + 0.036 - dip, TEX_ROCKER_MODULE, s.filmsForAll ? 0xFFE0F2FE : 0xFFCBD5E1);
-                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.038, rv1 - 0.032, pu0 + 0.058, rv1 - 0.016,
-                            yBase + 0.020, yBase + 0.060, TEX_BRUSHED_METAL, 0xFFFFFFFF);
-                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu1 - 0.058, rv1 - 0.032, pu1 - 0.038, rv1 - 0.016,
-                            yBase + 0.020, yBase + 0.060, TEX_BRUSHED_METAL, 0xFFFFFFFF);
-                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid - 0.046, rvMid - 0.018, pMid + 0.046, rvMid + 0.014,
-                            yBase + 0.035 - dip, yBase + 0.043 - dip, filmLed);
-                }
-                case 4 -> {
-                    // R4: Dedicated Launch Cutscene Illuminated Push-Button
-                    int cinLed = s.cutscenesEnabled ? 0xFF10B981 : 0xFFF59E0B;
-                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.026, rv0 + 0.026, pu1 - 0.026, rv1 - 0.026,
-                            yBase + 0.018, yBase + 0.038 - dip, TEX_ROCKER_MODULE, 0xFFFFFFFF);
-                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.044, rv0 + 0.036, pu1 - 0.044, rv1 - 0.036,
-                            yBase + 0.037 - dip, yBase + 0.045 - dip, cinLed);
-                }
-                default -> {
-                    // R5: Raised Optical SAT CAM Dome + Cyan-Emerald Optics Ring
+                    int erTint = !s.eraseAllowed ? 0xFF475569 : (s.eraseAll ? 0xFFE2E8F0 : 0xFF94A3B8);
+                    int erLed = !s.eraseAllowed ? 0xFF334155 : (s.eraseAll ? (0xFF000000 | ((int) (255 * pulse) << 16) | 0x3D48) : 0xFFFFB02E);
                     drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
                             pu0 + 0.028, rv0 + 0.022, pu1 - 0.028, rv1 - 0.022,
-                            yBase + 0.018, yBase + 0.030, TEX_DOCK_CRADLE, 0xFFFFFFFF);
-                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.044, rv0 + 0.034, pu1 - 0.044, rv1 - 0.034,
-                            yBase + 0.029, yBase + 0.046 - dip, 0xFF10B981);
+                            yBase + 0.020, yBase + 0.034, TEX_LAUNCH_HOUSING, erTint);
                     drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pMid - 0.038, rvMid - 0.022, pMid + 0.038, rvMid + 0.022,
-                            yBase + 0.045 - dip, yBase + 0.054 - dip, TEX_GLASS, 0xFF7DD3FC);
+                            pMid - 0.052, rvMid - 0.028, pMid + 0.052, rvMid + 0.028,
+                            yBase + 0.032, yBase + 0.044 - dip, TEX_ROCKER_MODULE, s.eraseAll ? 0xFFFECDD3 : 0xFF94A3B8);
                     drawPanelPlate(poseStack, buffer, refOrigin, plane,
-                            pu0 + 0.032, rv0 + 0.018, pu1 - 0.032, rv0 + 0.028,
-                            yBase + 0.028, yBase + 0.035, 0xFF38BDF8);
+                            pMid - 0.040, rvMid - 0.005, pMid + 0.040, rvMid + 0.005,
+                            yBase + 0.044 - dip, yBase + 0.047 - dip, erLed);
+                }
+                case 3 -> {
+                    // R3: Comms Broadcast Rocker + Twin Slim Micro-Dipole Aerials with tip LEDs
+                    int filmLed = s.filmsForAll ? 0xFF38D6FF : 0xFF475569;
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pu0 + 0.028, rv0 + 0.024, pu1 - 0.028, rv1 - 0.038,
+                            yBase + 0.020, yBase + 0.036 - dip, TEX_ROCKER_MODULE, s.filmsForAll ? 0xFFE2E8F0 : 0xFF94A3B8);
+                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pMid - 0.044, rvMid - 0.014, pMid + 0.044, rvMid - 0.006,
+                            yBase + 0.036 - dip, yBase + 0.039 - dip, filmLed);
+                    for (double ax : new double[]{pu0 + 0.042, pu1 - 0.054}) {
+                        drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                                ax, rv1 - 0.030, ax + 0.012, rv1 - 0.018,
+                                yBase + 0.020, yBase + 0.058, TEX_BRUSHED_METAL, 0xFFCBD5E1);
+                        drawPanelPlate(poseStack, buffer, refOrigin, plane,
+                                ax + 0.002, rv1 - 0.028, ax + 0.010, rv1 - 0.020,
+                                yBase + 0.058, yBase + 0.062, filmLed);
+                    }
+                }
+                case 4 -> {
+                    // R4: Precision Machined Cinema Toggle Button with slim horizontal optical slit
+                    int cinLed = s.cutscenesEnabled ? 0xFF2EE6A0 : 0xFFFFB02E;
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pu0 + 0.028, rv0 + 0.024, pu1 - 0.028, rv1 - 0.024,
+                            yBase + 0.020, yBase + 0.038 - dip, TEX_ROCKER_MODULE, 0xFFE2E8F0);
+                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pu0 + 0.046, rvMid - 0.006, pu1 - 0.046, rvMid + 0.006,
+                            yBase + 0.038 - dip, yBase + 0.041 - dip, cinLed);
+                }
+                default -> {
+                    // R5: Precision Armored SAT CAM Optical Turret (stepped brushed bezel + copper focus ring + sapphire dome)
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pu0 + 0.026, rv0 + 0.022, pu1 - 0.026, rv1 - 0.022,
+                            yBase + 0.020, yBase + 0.032, TEX_ROCKER_MODULE, 0xFFE2E8F0);
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pu0 + 0.042, rv0 + 0.032, pu1 - 0.042, rv1 - 0.032,
+                            yBase + 0.032, yBase + 0.043 - dip, TEX_COPPER, 0xFFFFFFFF);
+                    drawTexturedPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pMid - 0.040, rvMid - 0.024, pMid + 0.040, rvMid + 0.024,
+                            yBase + 0.043 - dip, yBase + 0.052 - dip, TEX_GLASS, 0xFF38D6FF);
+                    drawPanelPlate(poseStack, buffer, refOrigin, plane,
+                            pu0 + 0.034, rv0 + 0.017, pu1 - 0.034, rv0 + 0.023,
+                            yBase + 0.021, yBase + 0.025, 0xFF2EE6A0);
                 }
             }
 
@@ -1150,10 +1261,10 @@ public final class HubRenderHelper {
             double armAnim,
             boolean launchHovered
     ) {
-        // Open wide (~154 deg) with smooth quintic easing so the clear safety lid lies back neatly and never obstructs ERASE
+        // Open wide (~154 deg) with smooth quintic easing so the smoked aerospace safety lid lies back cleanly
         double hingeAngle = smootherStep(armAnim) * 2.68;
-        int frameCol = launchHovered ? 0xFFFDE047 : 0xFFF4B63F;
-        int glassCol = launchHovered ? 0x2E7DD3FC : 0x18E2E8F0;
+        int frameCol = launchHovered ? 0xFFFFCA58 : 0xFFFFB02E;
+        int glassCol = launchHovered ? 0x2838D6FF : 0x1694A3B8;
         double wu0 = ConsoleHubLayout.DESK_CENTER_CENTER_U + ConsoleHubLayout.Z2_LAUNCH_X0 + 0.016;
         double wu1 = ConsoleHubLayout.DESK_CENTER_CENTER_U + ConsoleHubLayout.Z2_LAUNCH_X1 - 0.016;
         double wv0 = ConsoleHubLayout.DESK_CENTER_CENTER_V + ConsoleHubLayout.Z2_MID_Y0 + 0.010;

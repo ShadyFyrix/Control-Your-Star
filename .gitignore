@@ -16,6 +16,11 @@ out/
 *.hprof
 prototype/
 libs/*.jar
+tools/.venv/
+tools/__pycache__/
+tools/gen/__pycache__/
+tools/preview/
+tools/*_model_audit.json
 
 # impeccable-live-ignore-start
 .impeccable/hook.cache.json
