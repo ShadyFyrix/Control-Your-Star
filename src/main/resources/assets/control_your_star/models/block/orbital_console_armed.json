@@ -7,6 +7,7 @@
     "rear_radar": "control_your_star:block/orbital_console_rear_radar_armed",
     "flank_louver": "control_your_star:block/orbital_console_flank_louver_armed",
     "alarm_matrix": "control_your_star:block/orbital_console_alarm_matrix_armed",
-    "sub_screen": "control_your_star:block/orbital_console_sub_screen_armed"
+    "sub_screen": "control_your_star:block/orbital_console_sub_screen_armed",
+    "glow_primary": "control_your_star:block/orbital_console_glow_crimson"
   }
 }

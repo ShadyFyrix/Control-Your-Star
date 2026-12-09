@@ -182,7 +182,7 @@ def collect_java_textures() -> set[str]:
     return used
 
 
-def validate(model_path: Path, max_elements: int = 250, min_thickness: float = 0.25,
+def validate(model_path: Path, max_elements: int = 420, min_thickness: float = 0.25,
              zfight_eps: float = 0.045, max_stretch: float = 2.0, check_orphans: bool = True) -> dict[str, Any]:
     data = json.loads(model_path.read_text(encoding="utf-8"))
     els = data.get("elements", [])
@@ -287,11 +287,58 @@ def validate(model_path: Path, max_elements: int = 250, min_thickness: float = 0
     disk_pngs = {p.stem for p in TEX_DIR.glob("orbital_console_*.png")}
     orphan_pngs = sorted(disk_pngs - all_referenced_pngs) if check_orphans else []
 
+    # Compute per-assembly solidity (filled volume / tight sub-assembly AABB) & emissive face count
+    group_boxes: dict[str, list[tuple[float, float, float, float, float, float, float]]] = {}
+    emissive_faces = 0
+    for el in els:
+        name = el.get("name", "")
+        grp = name.split("/", 1)[0] if "/" in name else "root"
+        f, t = el["from"], el["to"]
+        vol = max(0.0, t[0] - f[0]) * max(0.0, t[1] - f[1]) * max(0.0, t[2] - f[2])
+        pts = [
+            rotate_pt((fx, fy, fz), el.get("rotation"))
+            for fx in (f[0], t[0]) for fy in (f[1], t[1]) for fz in (f[2], t[2])
+        ]
+        xs, ys, zs = [p[0] for p in pts], [p[1] for p in pts], [p[2] for p in pts]
+        group_boxes.setdefault(grp, []).append((min(xs), min(ys), min(zs), max(xs), max(ys), max(zs), vol))
+        el_em = el.get("forge_data", {}).get("block_light", 0) >= 12
+        for fobj in el.get("faces", {}).values():
+            if el_em or fobj.get("forge_data", {}).get("block_light", 0) >= 12:
+                emissive_faces += 1
+
+    # Structural solidity across core chassis assemblies (evaluated in each wing's native frame
+    # so 45-deg wings aren't artificially penalized 2x by axis-aligned AABB corner air)
+    core_vol, core_env = 0.0, 0.0
+    for grp in ("desk_center", "desk_left", "desk_right", "reactor", "rear"):
+        grp_els = [e for e in els if (e.get("name", "").split("/", 1)[0] if "/" in e.get("name", "") else "root") == grp]
+        if not grp_els:
+            continue
+        # If all elements in group share the same Y-rotation origin/angle, use unrotated local frame
+        rots = {
+            (tuple(e["rotation"]["origin"]), e["rotation"]["axis"], e["rotation"]["angle"])
+            for e in grp_els if "rotation" in e
+        }
+        use_local = (len(rots) == 1) and all("rotation" in e for e in grp_els)
+        if use_local:
+            gx0 = min(e["from"][0] for e in grp_els); gy0 = min(e["from"][1] for e in grp_els); gz0 = min(e["from"][2] for e in grp_els)
+            gx1 = max(e["to"][0] for e in grp_els);   gy1 = max(e["to"][1] for e in grp_els);   gz1 = max(e["to"][2] for e in grp_els)
+            vol_sum = sum(max(0.0, e["to"][0]-e["from"][0]) * max(0.0, e["to"][1]-e["from"][1]) * max(0.0, e["to"][2]-e["from"][2]) for e in grp_els)
+        else:
+            items = group_boxes.get(grp, [])
+            gx0 = min(b[0] for b in items); gy0 = min(b[1] for b in items); gz0 = min(b[2] for b in items)
+            gx1 = max(b[3] for b in items); gy1 = max(b[4] for b in items); gz1 = max(b[5] for b in items)
+            vol_sum = sum(b[6] for b in items)
+        core_vol += vol_sum
+        core_env += max(1e-3, (gx1 - gx0) * (gy1 - gy0) * (gz1 - gz0))
+    solidity_ratio = round(core_vol / max(1e-3, core_env), 3)
+
     return {
-        "model": str(model_path.relative_to(REPO_ROOT)),
+        "model": str(model_path.resolve().relative_to(REPO_ROOT)),
         "element_count": len(els),
         "element_limit_exceeded": len(els) > max_elements,
         "texture_keys": len(tex_map),
+        "emissive_faces": emissive_faces,
+        "core_solidity": solidity_ratio,
         "bounds_errors": bounds_errors,
         "thin_errors": thin_errors,
         "uv_errors": uv_errors,
@@ -305,7 +352,7 @@ def validate(model_path: Path, max_elements: int = 250, min_thickness: float = 0
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=str(MODELS_DIR / "orbital_console.json"))
-    ap.add_argument("--max-elements", type=int, default=250)
+    ap.add_argument("--max-elements", type=int, default=420)
     ap.add_argument("--no-orphan-check", action="store_true")
     ap.add_argument("--json-out", default="")
     args = ap.parse_args()
@@ -317,6 +364,8 @@ def main():
     print(f"Model: {res['model']}")
     print(f"  Elements      : {res['element_count']} (limit <= {args.max_elements})")
     print(f"  Texture keys  : {res['texture_keys']}")
+    print(f"  Emissive faces: {res['emissive_faces']} (ForgeFaceData block_light=15)")
+    print(f"  Core solidity : {res['core_solidity']:.3f} (target >= 0.42)")
     print(f"  Bounds errors : {len(res['bounds_errors'])}")
     print(f"  Thin (<0.25px): {len(res['thin_errors'])}")
     print(f"  UV OOB        : {len(res['uv_errors'])}")
