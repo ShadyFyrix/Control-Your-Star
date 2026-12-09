@@ -5,13 +5,13 @@ import com.lvs.controlyourstar.client.ClientPacketHandler;
 import com.lvs.controlyourstar.map.ServerLive3DScanner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public record S2CLive3DPacket(
         BlockPos consolePos,
@@ -22,7 +22,16 @@ public record S2CLive3DPacket(
         int[] paletteStateIds,
         int[] packedVoxels,
         List<EntityEntry> entities
-) {
+)  implements CustomPacketPayload {
+    public static final Type<S2CLive3DPacket> TYPE = ModNetwork.type("s2c_live_3d");
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CLive3DPacket> STREAM_CODEC =
+            ModNetwork.codec(S2CLive3DPacket::encode, S2CLive3DPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public record EntityEntry(
             int entityId,
             float x,
@@ -105,15 +114,11 @@ public record S2CLive3DPacket(
         return new S2CLive3DPacket(pos, centerX, minY, baseY, centerZ, palette, voxels, entities);
     }
 
-    public static void handle(S2CLive3DPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            try {
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleLive3D(pkt));
-            } catch (Throwable t) {
-                ControlYourStar.LOGGER.error("Error handling S2CLive3DPacket for {}", pkt.consolePos, t);
-            }
-        });
-        ctx.setPacketHandled(true);
+    public static void handleClient(S2CLive3DPacket pkt) {
+        try {
+            ClientPacketHandler.handleLive3D(pkt);
+        } catch (Throwable t) {
+            ControlYourStar.LOGGER.error("Error handling S2CLive3DPacket for {}", pkt.consolePos, t);
+        }
     }
 }

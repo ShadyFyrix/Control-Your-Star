@@ -405,9 +405,9 @@ public final class ClientSatelliteCamera {
     private static void clampLocalAltitude() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
-            int surfY = SatCamPipRenderer.resolveSafeCameraSurfaceY(camX, camZ, mc.level.getMinBuildHeight());
-            double minY = Math.max(mc.level.getMinBuildHeight() + 20.0, surfY + 20.0);
-            double maxY = Math.max(minY, Math.min(mc.level.getMaxBuildHeight() + 48.0, SatCamPipRenderer.MAX_SAFE_CAM_Y));
+            int surfY = SatCamPipRenderer.resolveSafeCameraSurfaceY(camX, camZ, mc.level.getMinY());
+            double minY = Math.max(mc.level.getMinY() + 20.0, surfY + 20.0);
+            double maxY = Math.max(minY, Math.min(mc.level.getMaxY() + 49.0, SatCamPipRenderer.MAX_SAFE_CAM_Y));
             camY = Mth.clamp(camY, minY, maxY);
         } else {
             camY = Mth.clamp(camY, -48.0, SatCamPipRenderer.MAX_SAFE_CAM_Y);
@@ -429,7 +429,7 @@ public final class ClientSatelliteCamera {
         if (!active) {
             return;
         }
-        Vec3 cPos = camera.getPosition();
+        Vec3 cPos = camera.position();
         renderCamX = cPos.x;
         renderCamY = cPos.y;
         renderCamZ = cPos.z;
@@ -437,13 +437,13 @@ public final class ClientSatelliteCamera {
         VIEW_PROJ_MATRIX.invert(INV_VIEW_PROJ_MATRIX);
         hasProjectionMatrix = true;
 
-        Vector3f up = pitch < 80.0f ? camera.getLookVector() : camera.getUpVector();
+        org.joml.Vector3fc up = pitch < 80.0f ? camera.forwardVector() : camera.upVector();
         double upLen = Math.hypot(up.x(), up.z());
         if (upLen > 1.0e-4) {
             screenUpX = (float) (up.x() / upLen);
             screenUpZ = (float) (up.z() / upLen);
         }
-        Vector3f left = camera.getLeftVector();
+        org.joml.Vector3fc left = camera.leftVector();
         double rightLen = Math.hypot(-left.x(), -left.z());
         if (rightLen > 1.0e-4) {
             screenRightX = (float) (-left.x() / rightLen);
@@ -456,7 +456,7 @@ public final class ClientSatelliteCamera {
             return camX;
         }
         if (ClientLaunchCutscene.isActive()) {
-            return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().x;
+            return Minecraft.getInstance().gameRenderer.getMainCamera().position().x;
         }
         return player.getX();
     }
@@ -466,7 +466,7 @@ public final class ClientSatelliteCamera {
             return 64.0;
         }
         if (ClientLaunchCutscene.isActive()) {
-            return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().y;
+            return Minecraft.getInstance().gameRenderer.getMainCamera().position().y;
         }
         return player.getY();
     }
@@ -476,7 +476,7 @@ public final class ClientSatelliteCamera {
             return camZ;
         }
         if (ClientLaunchCutscene.isActive()) {
-            return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().z;
+            return Minecraft.getInstance().gameRenderer.getMainCamera().position().z;
         }
         return player.getZ();
     }

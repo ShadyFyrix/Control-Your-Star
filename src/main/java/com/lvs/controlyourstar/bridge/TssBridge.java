@@ -7,25 +7,26 @@ import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import com.lvs.controlyourstar.map.WardRadarMath;
 import com.lvs.controlyourstar.network.S2CMapTilePacket;
 import com.mojang.logging.LogUtils;
-import cyou.rimuru.rimulib.mc1201.api.SkillApi;
-import cyou.rimuru.rimulib.mc1201.api.WardApi;
-import cyou.rimuru.rimulib.mc1201.bulwark.Bulwark;
-import cyou.rimuru.rimulib.mc1201.bulwark.Shape;
-import cyou.rimuru.rimulib.mc1201.bulwark.Threat;
-import cyou.rimuru.rimulib.mc1201.bulwark.Ward;
-import cyou.rimuru.rimulib.mc1201.skill.Power;
-import cyou.rimuru.rimulib.mc1201.skill.Skill;
-import cyou.rimuru.rimulib.mc1201.skill.SkillSet;
-import cyou.rimuru.rimulib.mc1201.skill.Tuning;
+import cyou.rimuru.rimulib.api.SkillApi;
+import cyou.rimuru.rimulib.api.WardApi;
+import cyou.rimuru.rimulib.bulwark.Bulwark;
+import cyou.rimuru.rimulib.bulwark.Shape;
+import cyou.rimuru.rimulib.bulwark.Threat;
+import cyou.rimuru.rimulib.bulwark.Ward;
+import cyou.rimuru.rimulib.skill.Power;
+import cyou.rimuru.rimulib.skill.Skill;
+import cyou.rimuru.rimulib.skill.SkillSet;
+import cyou.rimuru.rimulib.skill.Tuning;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.slf4j.Logger;
 
 import java.lang.invoke.MethodHandle;
@@ -45,7 +46,7 @@ import java.util.regex.Pattern;
 public final class TssBridge {
     private static final Logger LOGGER = LogUtils.getLogger();
     public static final String TSS_NAMESPACE = "shooting_star_demo";
-    public static final ResourceLocation STELLAR_REMOTE_ID = new ResourceLocation(TSS_NAMESPACE, "stellar_remote");
+    public static final Identifier STELLAR_REMOTE_ID = Identifier.fromNamespaceAndPath(TSS_NAMESPACE, "stellar_remote");
 
     private static volatile boolean handlesResolved = false;
     private static MethodHandle castSkillHandle;
@@ -217,7 +218,7 @@ public final class TssBridge {
             return false;
         }
         Item item = stack.getItem();
-        ResourceLocation key = ForgeRegistries.ITEMS.getKey(item);
+        Identifier key = BuiltInRegistries.ITEM.getKey(item);
         return STELLAR_REMOTE_ID.equals(key);
     }
 
@@ -304,7 +305,7 @@ public final class TssBridge {
     }
 
     public static boolean clearCooldowns(ServerPlayer operator) {
-        if (operator == null || (!operator.isCreative() && !operator.hasPermissions(2))) {
+        if (operator == null || (!operator.isCreative() && !operator.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))) {
             return false;
         }
         SkillApi.clearCooldowns(operator, TSS_NAMESPACE);
@@ -317,7 +318,7 @@ public final class TssBridge {
         boolean applyCustom = player != null && (!player.isCreative() || ModConfig.APPLY_COOLDOWN_IN_CREATIVE.get());
         int configuredTicks = ModConfig.clampCooldownSeconds(ModConfig.COOLDOWN_SECONDS.get()) * 20;
         ModConfig.CooldownScope scope = ModConfig.COOLDOWN_SCOPE.get();
-        long nowTick = player != null ? player.serverLevel().getGameTime() : 0L;
+        long nowTick = player != null ? player.level().getGameTime() : 0L;
         for (int i = 0; i < metadata.size(); i++) {
             int skillIndex = metadata.get(i).index();
             Skill skill = getSkill(skillIndex);
@@ -357,7 +358,7 @@ public final class TssBridge {
         if (operator.isCreative() && !ModConfig.APPLY_COOLDOWN_IN_CREATIVE.get()) {
             return false;
         }
-        return findAnyActiveStrikeTitle(operator.serverLevel(), operator.getUUID()) != null;
+        return findAnyActiveStrikeTitle(operator.level(), operator.getUUID()) != null;
     }
 
     public static FireResult validateBeforeLaunch(
@@ -389,7 +390,7 @@ public final class TssBridge {
             }
         }
 
-        ServerLevel level = operator.serverLevel();
+        ServerLevel level = operator.level();
         if (!level.getWorldBorder().isWithinBounds(targetX, targetZ)) {
             return FireResult.fail("message.control_your_star.out_of_border");
         }
@@ -426,8 +427,20 @@ public final class TssBridge {
             return FireResult.fail("message.control_your_star.already_active", skill.title());
         }
 
-        int estTicks = Math.max(40, Math.round(skill.duration() / 1.0f));
+        int estTicks = estimateStrikeDurationTicks(skill.id(), skill.duration(), 1.0f);
         return FireResult.ok(skill.title(), estTicks);
+    }
+
+    /**
+     * Pure duration estimator: TSS SS-06 Gravitia reports raw duration = 0 even though its
+     * planetary sequence runs 648..2118 ticks (32.4s..105.9s). Return a safe upper bound so
+     * server/client launch cutscenes never time out mid-sequence.
+     */
+    public static int estimateStrikeDurationTicks(String skillId, int rawDurationTicks, float speed) {
+        if ("gravitia".equalsIgnoreCase(skillId) || rawDurationTicks <= 0) {
+            return 2160;
+        }
+        return Math.max(40, Math.round(rawDurationTicks / Math.max(0.1f, speed)));
     }
 
     public static boolean isStrikeActive(int skillIndex, UUID playerUuid) {
@@ -569,7 +582,7 @@ public final class TssBridge {
         }
 
         Skill skill = getSkill(skillIndex);
-        ServerLevel level = operator.serverLevel();
+        ServerLevel level = operator.level();
         SkillApi.forceKill(TSS_NAMESPACE, eraseAll);
         float reqDamage = eraseAll ? Tuning.INFINITE : damage;
         Tuning clamped = SkillApi.clamp(new Tuning(power, reqDamage, speed, width), skill, SkillApi.limits(skill));
@@ -579,7 +592,7 @@ public final class TssBridge {
         double wy = targetY;
         double wz = targetZ + 0.5;
 
-        int estTicks = Math.max(40, Math.round(skill.duration() / Math.max(0.1f, clamped.speed())));
+        int estTicks = estimateStrikeDurationTicks(skill.id(), skill.duration(), clamped.speed());
         float radius = estimateSkillRadius(skill, clamped.power());
 
         if (!breakBlocks) {
@@ -607,7 +620,7 @@ public final class TssBridge {
             });
         } catch (Throwable t) {
             ControlYourStar.RIMU_MOD.log().warn("Remote orbital strike error for {} ({}) at ({}, {}, {}): {}",
-                    operator.getGameProfile().getName(), skill.id(), targetX, targetY, targetZ, t.getMessage());
+                    operator.getScoreboardName(), skill.id(), targetX, targetY, targetZ, t.getMessage());
             LOGGER.error("Failed to fire remote orbital strike {} at ({}, {}, {})", skill.id(), targetX, targetY, targetZ, t);
             return FireResult.fail("message.control_your_star.cast_error");
         }
@@ -616,23 +629,23 @@ public final class TssBridge {
                 || (!operator.isCreative() && SkillApi.cooldown(operator, skill) > 0);
         if (!launched) {
             LOGGER.warn("Strike {} rejected for {} at ({}, {}, {})",
-                    skill.id(), operator.getGameProfile().getName(), targetX, targetY, targetZ);
+                    skill.id(), operator.getScoreboardName(), targetX, targetY, targetZ);
             ControlYourStar.RIMU_MOD.log().warn("Strike {} rejected for {} at ({}, {}, {})",
-                    skill.id(), operator.getGameProfile().getName(), targetX, targetY, targetZ);
+                    skill.id(), operator.getScoreboardName(), targetX, targetY, targetZ);
             return FireResult.fail("message.control_your_star.cast_rejected");
         }
 
         LOGGER.info("Authorized {} strike ({}) [break={}, eraseAll={}] at ({}, {}, {}) by {}",
-                skill.title(), skill.id(), breakBlocks, eraseAll, targetX, targetY, targetZ, operator.getGameProfile().getName());
+                skill.title(), skill.id(), breakBlocks, eraseAll, targetX, targetY, targetZ, operator.getScoreboardName());
         ControlYourStar.RIMU_MOD.log().info("Authorized {} strike ({}) [break={}, eraseAll={}] at ({}, {}, {}) by {}",
-                skill.title(), skill.id(), breakBlocks, eraseAll, targetX, targetY, targetZ, operator.getGameProfile().getName());
+                skill.title(), skill.id(), breakBlocks, eraseAll, targetX, targetY, targetZ, operator.getScoreboardName());
 
         LaunchCooldownTracker.recordLaunch(operator.getUUID(), skillIndex, level.getGameTime());
 
         synchronized (ACTIVE_STRIKES) {
             ACTIVE_STRIKES.add(new ActiveStrike(
                     consolePos.immutable(),
-                    level.dimension().location().toString(),
+                    level.dimension().identifier().toString(),
                     skill.id(),
                     skill.title(),
                     color != 0 ? color : skill.color(),
@@ -665,7 +678,7 @@ public final class TssBridge {
 
     public static int abortAllStrikes(ServerPlayer operator) {
         ensureHandles();
-        if (!ModConfig.ALLOW_ABORT_FOR_NON_OPS.get() && !operator.hasPermissions(2)) {
+        if (!ModConfig.ALLOW_ABORT_FOR_NON_OPS.get() && !operator.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             return -1;
         }
         if (abortAllStrikesHandle == null && stopAllTssHandle == null) {
@@ -674,7 +687,7 @@ public final class TssBridge {
         try {
             int stopped = (abortAllStrikesHandle != null) ? (int) abortAllStrikesHandle.invokeExact() : 0;
             String tssSummary = "";
-            MinecraftServer server = operator.getServer();
+            MinecraftServer server = operator.level().getServer();
             if (stopAllTssHandle != null && server != null) {
                 String res = (String) stopAllTssHandle.invokeExact(server);
                 tssSummary = res != null ? res : "";
@@ -684,7 +697,7 @@ public final class TssBridge {
                 ACTIVE_STRIKES.clear();
             }
             LOGGER.info("Emergency Abort executed by {}: tssStrikes={}, effective={}, tssSummary='{}'",
-                    operator.getGameProfile().getName(), stopped, effectiveStopped, tssSummary);
+                    operator.getScoreboardName(), stopped, effectiveStopped, tssSummary);
             return effectiveStopped;
         } catch (Throwable t) {
             LOGGER.error("Failed to abort orbital strikes", t);
@@ -693,7 +706,7 @@ public final class TssBridge {
     }
 
     public static List<ActiveStrike> getActiveStrikes(ServerLevel level) {
-        String dim = level.dimension().location().toString();
+        String dim = level.dimension().identifier().toString();
         long now = level.getGameTime();
         List<ActiveStrike> result = new ArrayList<>();
         synchronized (ACTIVE_STRIKES) {
@@ -774,7 +787,7 @@ public final class TssBridge {
             }
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             try {
-                Class<?> handlerClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.ll1i111l11");
+                Class<?> handlerClass = Class.forName("cyou.rimuru.shootingstardemo.il11ill1iil");
                 castSkillHandle = lookup.findStatic(
                         handlerClass,
                         "liiillli1l",
@@ -791,15 +804,15 @@ public final class TssBridge {
                         )
                 );
 
-                Class<?> managerClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.i11i1ii111");
+                Class<?> managerClass = Class.forName("cyou.rimuru.shootingstardemo.lii11i1li");
                 abortAllStrikesHandle = lookup.findStatic(
                         managerClass,
                         "liiillli1l",
                         MethodType.methodType(int.class)
                 );
 
-                skillEnumClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.liii1iii1");
-                Class<?> strikeBaseClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.lii11i1li");
+                skillEnumClass = Class.forName("cyou.rimuru.shootingstardemo.lllil1ili");
+                Class<?> strikeBaseClass = Class.forName("cyou.rimuru.shootingstardemo.i1llil1li");
                 findActiveStrikeHandle = lookup.findStatic(
                         managerClass,
                         "liiillli1l",
@@ -807,7 +820,7 @@ public final class TssBridge {
                 );
 
                 try {
-                    Class<?> commandClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.liilli11i1");
+                    Class<?> commandClass = Class.forName("cyou.rimuru.shootingstardemo.ll1i111l11");
                     stopAllTssHandle = lookup.findStatic(
                             commandClass,
                             "liiillli1l",

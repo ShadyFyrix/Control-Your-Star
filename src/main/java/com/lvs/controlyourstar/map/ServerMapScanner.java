@@ -4,6 +4,7 @@ import com.lvs.controlyourstar.bridge.TssBridge;
 import com.lvs.controlyourstar.config.ModConfig;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CMapTilePacket;
+import com.lvs.controlyourstar.registry.ModRegistry;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -49,8 +50,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * auto-expiring tickets (Live Recon).
  */
 public final class ServerMapScanner {
-    private static final TicketType<ChunkPos> RECON_TICKET =
-            TicketType.create("cys_recon", Comparator.comparingLong(ChunkPos::toLong), 120);
+    
 
     private static final Map<UUID, ReconJob> ACTIVE_JOBS = new HashMap<>();
     private static final Map<UUID, Long> LAST_TILE_TICK = new ConcurrentHashMap<>();
@@ -92,7 +92,7 @@ public final class ServerMapScanner {
 
     public static void handleTileRequest(ServerPlayer player, int centerX, int centerZ, int requestedScale, boolean liveRecon) {
         int scale = MapMath.clampScale(requestedScale);
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
 
         boolean reconPending = false;
         if (liveRecon && ModConfig.ENABLE_LIVE_RECON_CHUNK_LOADING.get()) {
@@ -130,14 +130,14 @@ public final class ServerMapScanner {
 
         for (ReconJob job : jobsToRun) {
             ServerPlayer player = server.getPlayerList().getPlayer(job.playerId);
-            if (player == null || !player.serverLevel().dimension().equals(job.dimension)) {
+            if (player == null || !player.level().dimension().equals(job.dimension)) {
                 synchronized (ACTIVE_JOBS) {
                     ACTIVE_JOBS.remove(job.playerId);
                 }
                 continue;
             }
 
-            ServerLevel level = player.serverLevel();
+            ServerLevel level = player.level();
             ServerChunkCache cache = level.getChunkSource();
             int loadedForJob = 0;
 
@@ -146,7 +146,7 @@ public final class ServerMapScanner {
                 if (cp == null) break;
                 if (cache.getChunkNow(cp.x, cp.z) == null) {
                     // Schedule non-blocking background chunk load instead of stalling Server thread
-                    cache.addRegionTicket(RECON_TICKET, cp, 1, cp);
+                    cache.addTicketWithRadius(ModRegistry.RECON_TICKET, cp, 1);
                     totalLoadedThisTick++;
                     loadedForJob++;
                 }
@@ -315,7 +315,7 @@ public final class ServerMapScanner {
             for (ServerPlayer other : level.players()) {
                 if (other.isSpectator() && other != requester) continue;
                 blips.add(new S2CMapTilePacket.PlayerBlip(
-                        other.getGameProfile().getName(),
+                        other.getScoreboardName(),
                         other.getBlockX(),
                         other.getBlockY(),
                         other.getBlockZ(),
@@ -329,7 +329,7 @@ public final class ServerMapScanner {
         int maxWx = MapMath.pixelToWorldX(centerX, scale, size - 1) + scale;
         int minWz = MapMath.pixelToWorldZ(centerZ, scale, 0);
         int maxWz = MapMath.pixelToWorldZ(centerZ, scale, size - 1) + scale;
-        AABB radarBounds = new AABB(minWx, level.getMinBuildHeight(), minWz, maxWx, level.getMaxBuildHeight(), maxWz);
+        AABB radarBounds = new AABB(minWx, level.getMinY(), minWz, maxWx, (level.getMaxY() + 1), maxWz);
         List<LivingEntity> living = level.getEntitiesOfClass(
                 LivingEntity.class,
                 radarBounds,
@@ -361,10 +361,10 @@ public final class ServerMapScanner {
 
     private static int findSurfaceY(ServerLevel level, LevelChunk chunk, int wx, int wz, boolean isNether) {
         if (isNether) {
-            int max = Math.min(122, level.getMaxBuildHeight() - 1);
+            int max = Math.min(122, (level.getMaxY() + 1) - 1);
             BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
             boolean sawAir = false;
-            for (int y = max; y >= level.getMinBuildHeight(); y--) {
+            for (int y = max; y >= level.getMinY(); y--) {
                 cursor.set(wx, y, wz);
                 BlockState s = chunk.getBlockState(cursor);
                 if (s.isAir()) {
@@ -376,7 +376,7 @@ public final class ServerMapScanner {
             return 64;
         }
         int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, wx & 15, wz & 15);
-        return Math.max(level.getMinBuildHeight(), top);
+        return Math.max(level.getMinY(), top);
     }
 
     private static int sampleLoadedBlockColor(
@@ -388,10 +388,10 @@ public final class ServerMapScanner {
             int northY,
             BlockPos.MutableBlockPos pos
     ) {
-        int y = Math.max(level.getMinBuildHeight(), Math.min(level.getMaxBuildHeight() - 1, surfaceY));
+        int y = Math.max(level.getMinY(), Math.min((level.getMaxY() + 1) - 1, surfaceY));
         pos.set(wx, y, wz);
         BlockState state = chunk.getBlockState(pos);
-        while (y > level.getMinBuildHeight() && (state.isAir() || state.getMapColor(level, pos) == MapColor.NONE)) {
+        while (y > level.getMinY() && (state.isAir() || state.getMapColor(level, pos) == MapColor.NONE)) {
             y--;
             pos.set(wx, y, wz);
             state = chunk.getBlockState(pos);
@@ -410,7 +410,7 @@ public final class ServerMapScanner {
         if (state.is(Blocks.WATER) || state.getFluidState().isSource()) {
             int depth = 0;
             BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos(wx, y - 1, wz);
-            while (depth < 12 && probe.getY() > level.getMinBuildHeight()) {
+            while (depth < 12 && probe.getY() > level.getMinY()) {
                 BlockState below = chunk.getBlockState(probe);
                 if (!below.getFluidState().isEmpty()) {
                     depth++;
@@ -429,12 +429,7 @@ public final class ServerMapScanner {
             else brightness = MapColor.Brightness.NORMAL;
         }
 
-        int abgr = mc.calculateRGBColor(brightness);
-        // Convert MC's ABGR int (MapColor.calculateRGBColor returns ABGR on little-endian) to standard ARGB
-        int r = abgr & 0xFF;
-        int g = (abgr >> 8) & 0xFF;
-        int b = (abgr >> 16) & 0xFF;
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        return 0xFF000000 | (mc.calculateARGBColor(brightness) & 0x00FFFFFF);
     }
 
     private static int sampleGeneratedBiomeColor(

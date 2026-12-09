@@ -4,23 +4,17 @@ import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.bridge.TssBridge;
 import com.lvs.controlyourstar.registry.ModRegistry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.SlotItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Menu compatible with both standard vanilla MenuType (for Cinematic Interactions AddonMenuStation)
- * and the 2D fallback screen.
- */
 public class OrbitalConsoleMenu extends AbstractContainerMenu {
     public static final int REMOTE_SLOT = 0;
 
@@ -29,23 +23,23 @@ public class OrbitalConsoleMenu extends AbstractContainerMenu {
     private final ContainerLevelAccess access;
 
     public OrbitalConsoleMenu(int containerId, Inventory playerInv) {
-        this(containerId, playerInv, BlockPos.ZERO, null, new ItemStackHandler(1));
+        this(containerId, playerInv, BlockPos.ZERO, null, new SimpleContainer(1));
     }
 
     public OrbitalConsoleMenu(int containerId, Inventory playerInv, OrbitalConsoleBlockEntity blockEntity) {
         this(containerId, playerInv,
                 blockEntity != null ? blockEntity.getBlockPos() : BlockPos.ZERO,
                 blockEntity,
-                blockEntity != null ? blockEntity.getRemoteInventory() : new ItemStackHandler(1));
+                blockEntity != null ? blockEntity.getRemoteContainer() : new SimpleContainer(1));
     }
 
-    public static OrbitalConsoleMenu fromNetwork(int containerId, Inventory playerInv, FriendlyByteBuf extraData) {
-        BlockPos pos = extraData != null ? extraData.readBlockPos() : BlockPos.ZERO;
+    public static OrbitalConsoleMenu fromNetwork(int containerId, Inventory playerInv, BlockPos pos) {
+        BlockPos safePos = pos != null ? pos : BlockPos.ZERO;
         if (playerInv != null && playerInv.player != null && playerInv.player.level() != null
-                && playerInv.player.level().getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
+                && playerInv.player.level().getBlockEntity(safePos) instanceof OrbitalConsoleBlockEntity console) {
             return new OrbitalConsoleMenu(containerId, playerInv, console);
         }
-        return new OrbitalConsoleMenu(containerId, playerInv, pos, null, new ItemStackHandler(1));
+        return new OrbitalConsoleMenu(containerId, playerInv, safePos, null, new SimpleContainer(1));
     }
 
     private OrbitalConsoleMenu(
@@ -53,7 +47,7 @@ public class OrbitalConsoleMenu extends AbstractContainerMenu {
             Inventory playerInv,
             BlockPos consolePos,
             @Nullable OrbitalConsoleBlockEntity blockEntity,
-            IItemHandler remoteHandler
+            Container remoteContainer
     ) {
         super(ModRegistry.ORBITAL_CONSOLE_MENU.get(), containerId);
         this.consolePos = consolePos != null ? consolePos.immutable() : BlockPos.ZERO;
@@ -63,7 +57,7 @@ public class OrbitalConsoleMenu extends AbstractContainerMenu {
                 : ContainerLevelAccess.NULL;
 
         // Slot 0: Stellar Remote dock (top center of compact 176x126 drawer)
-        this.addSlot(new SlotItemHandler(remoteHandler, 0, 80, 18) {
+        this.addSlot(new Slot(remoteContainer, 0, 80, 18) {
             @Override
             public boolean mayPlace(@NotNull ItemStack stack) {
                 return TssBridge.isStellarRemote(stack);

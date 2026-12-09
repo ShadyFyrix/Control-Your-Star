@@ -2,13 +2,13 @@ package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public record S2CMapTilePacket(
         int centerX,
@@ -22,7 +22,16 @@ public record S2CMapTilePacket(
         List<EntityBlip> entityBlips,
         List<WardBlip> wardBlips,
         boolean reconPending
-) {
+)  implements CustomPacketPayload {
+    public static final Type<S2CMapTilePacket> TYPE = ModNetwork.type("s2c_map_tile");
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CMapTilePacket> STREAM_CODEC =
+            ModNetwork.codec(S2CMapTilePacket::encode, S2CMapTilePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public record PlayerBlip(String name, int x, int y, int z, boolean self) {
     }
 
@@ -129,9 +138,7 @@ public record S2CMapTilePacket(
         return new S2CMapTilePacket(centerX, centerZ, scale, size, pixels, heights, realFlags, blips, entities, wards, reconPending);
     }
 
-    public static void handle(S2CMapTilePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleMapTile(msg)));
-        ctx.setPacketHandled(true);
+    public static void handleClient(S2CMapTilePacket msg) {
+        ClientPacketHandler.handleMapTile(msg);
     }
 }

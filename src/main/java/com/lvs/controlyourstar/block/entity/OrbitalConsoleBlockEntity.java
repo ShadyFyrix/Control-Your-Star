@@ -1,8 +1,8 @@
 package com.lvs.controlyourstar.block.entity;
 
-import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.bridge.TssBridge;
+import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.config.ModConfig;
 import com.lvs.controlyourstar.data.SavedWaypoint;
 import com.lvs.controlyourstar.data.StrikeLogEntry;
@@ -11,55 +11,58 @@ import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
 import com.lvs.controlyourstar.registry.ModRegistry;
-import cyou.rimuru.rimulib.mc1201.api.SkillApi;
-import cyou.rimuru.rimulib.mc1201.skill.Power;
-import cyou.rimuru.rimulib.mc1201.skill.Skill;
-import cyou.rimuru.rimulib.mc1201.skill.Tuning;
+import cyou.rimuru.rimulib.api.SkillApi;
+import cyou.rimuru.rimulib.skill.Power;
+import cyou.rimuru.rimulib.skill.Skill;
+import cyou.rimuru.rimulib.skill.Tuning;
+import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.MenuProvider;
+import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraftforge.items.ItemStackHandler;
-import org.jetbrains.annotations.NotNull;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvider {
+public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedScreenHandlerFactory<BlockPos> {
     public static final int MAX_WAYPOINTS = 32;
     public static final int MAX_LOGS = 10;
 
-    private final ItemStackHandler remoteInventory = new ItemStackHandler(1) {
+    private final SimpleContainer remoteContainer = new SimpleContainer(1) {
         @Override
-        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
+        public boolean canPlaceItem(int slot, ItemStack stack) {
             return TssBridge.isStellarRemote(stack);
         }
 
         @Override
-        public int getSlotLimit(int slot) {
+        public int getMaxStackSize() {
             return 1;
         }
 
         @Override
-        protected void onContentsChanged(int slot) {
-            setChanged();
+        public void setChanged() {
+            super.setChanged();
+            OrbitalConsoleBlockEntity.this.setChanged();
             syncBlockState();
             syncToClients();
         }
@@ -151,9 +154,9 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     @Override
-    public void onLoad() {
-        super.onLoad();
-        if (level != null && !level.isClientSide) {
+    public void setLevel(Level level) {
+        super.setLevel(level);
+        if (level != null && !level.isClientSide()) {
             boolean dirty = false;
             if (!initializedCoords) {
                 this.targetX = worldPosition.getX() + 128;
@@ -173,16 +176,41 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     @Override
-    public AABB getRenderBoundingBox() {
-        return new AABB(worldPosition).inflate(2.2, 2.2, 2.2);
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level != null && !level.isClientSide()) {
+            ItemStack docked = getDockedRemote();
+            if (!docked.isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, docked);
+                remoteContainer.setItem(0, ItemStack.EMPTY);
+            }
+        }
+        super.preRemoveSideEffects(pos, state);
     }
 
-    public ItemStackHandler getRemoteInventory() {
-        return remoteInventory;
+    public Container getRemoteContainer() {
+        return remoteContainer;
+    }
+
+    public ItemStack getDockedRemote() {
+        return remoteContainer.getItem(0);
+    }
+
+    public void setDockedRemote(ItemStack stack) {
+        remoteContainer.setItem(0, stack);
+    }
+
+    public ItemStack extractDockedRemote() {
+        ItemStack stack = remoteContainer.getItem(0);
+        if (stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack copy = stack.copy();
+        remoteContainer.setItem(0, ItemStack.EMPTY);
+        return copy;
     }
 
     public boolean hasRemoteInSlot() {
-        return TssBridge.isStellarRemote(remoteInventory.getStackInSlot(0));
+        return TssBridge.isStellarRemote(remoteContainer.getItem(0));
     }
 
     public boolean canOperate(Player player) {
@@ -261,8 +289,8 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     private int clampBuildY(int y) {
-        int minY = level != null ? level.getMinBuildHeight() : -64;
-        int maxY = level != null ? (level.getMaxBuildHeight() - 1) : 320;
+        int minY = level != null ? level.getMinY() : -64;
+        int maxY = level != null ? level.getMaxY() : 320;
         return Math.max(minY, Math.min(maxY, y));
     }
 
@@ -357,7 +385,7 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
         if (wp == null || level == null) {
             return false;
         }
-        String currentDim = level.dimension().location().toString();
+        String currentDim = level.dimension().identifier().toString();
         if (!wp.dimension().equals(currentDim)) {
             player.displayClientMessage(Component.translatable("message.control_your_star.wrong_dimension", wp.dimension()), true);
             return false;
@@ -370,7 +398,7 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     private void syncBlockState() {
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return;
         }
         BlockState state = getBlockState();
@@ -386,7 +414,7 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     public void syncToClients() {
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide()) {
             return;
         }
         BlockState state = getBlockState();
@@ -394,90 +422,114 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        tag.put("RemoteSlot", remoteInventory.serializeNBT());
-        tag.putInt("TargetX", targetX);
-        tag.putInt("TargetY", targetY);
-        tag.putInt("TargetZ", targetZ);
-        tag.putBoolean("AutoY", autoSurfaceY);
-        tag.putBoolean("InitCoords", initializedCoords);
-        tag.putInt("SkillIdx", selectedSkillIndex);
-        tag.putFloat("Power", power);
-        tag.putFloat("Damage", damage);
-        tag.putFloat("Speed", speed);
-        tag.putFloat("Width", width);
-        tag.putInt("Color", color);
-        tag.putBoolean("FilmsForAll", filmsForAll);
-        tag.putBoolean("Armed", armed);
-        tag.putBoolean("BreakBlocks", breakBlocks);
-        tag.putBoolean("EraseAll", eraseAll);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        ItemStack docked = remoteContainer.getItem(0);
+        if (!docked.isEmpty()) {
+            output.store("RemoteStack", ItemStack.CODEC, docked);
+        }
+        output.putInt("TargetX", targetX);
+        output.putInt("TargetY", targetY);
+        output.putInt("TargetZ", targetZ);
+        output.putBoolean("AutoY", autoSurfaceY);
+        output.putBoolean("InitCoords", initializedCoords);
+        output.putInt("SkillIdx", selectedSkillIndex);
+        output.putFloat("Power", power);
+        output.putFloat("Damage", damage);
+        output.putFloat("Speed", speed);
+        output.putFloat("Width", width);
+        output.putInt("Color", color);
+        output.putBoolean("FilmsForAll", filmsForAll);
+        output.putBoolean("Armed", armed);
+        output.putBoolean("BreakBlocks", breakBlocks);
+        output.putBoolean("EraseAll", eraseAll);
 
-        ListTag wpList = new ListTag();
+        ValueOutput.ValueOutputList wpList = output.childrenList("Waypoints");
         for (SavedWaypoint wp : waypoints) {
-            wpList.add(wp.toNbt());
+            ValueOutput item = wpList.addChild();
+            item.putString("Name", wp.name());
+            item.putInt("X", wp.x());
+            item.putInt("Y", wp.y());
+            item.putInt("Z", wp.z());
+            item.putBoolean("AutoY", wp.autoY());
+            item.putString("Dim", wp.dimension());
         }
-        tag.put("Waypoints", wpList);
 
-        ListTag logList = new ListTag();
+        ValueOutput.ValueOutputList logList = output.childrenList("Logs");
         for (StrikeLogEntry log : logs) {
-            logList.add(log.toNbt());
+            ValueOutput item = logList.addChild();
+            item.putString("Skill", log.skillTitle());
+            item.putInt("X", log.x());
+            item.putInt("Y", log.y());
+            item.putInt("Z", log.z());
+            item.putString("Operator", log.operatorName());
+            item.putLong("Time", log.gameTime());
         }
-        tag.put("Logs", logList);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        if (tag.contains("RemoteSlot")) {
-            remoteInventory.deserializeNBT(tag.getCompound("RemoteSlot"));
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        remoteContainer.setItem(0, input.read("RemoteStack", ItemStack.CODEC).orElse(ItemStack.EMPTY));
+        if (input.getInt("TargetX").isPresent()) {
+            targetX = input.getIntOr("TargetX", targetX);
+            targetY = input.getIntOr("TargetY", targetY);
+            targetZ = input.getIntOr("TargetZ", targetZ);
+            autoSurfaceY = input.getBooleanOr("AutoY", true);
+            initializedCoords = input.getBooleanOr("InitCoords", false);
         }
-        if (tag.contains("TargetX")) {
-            targetX = tag.getInt("TargetX");
-            targetY = tag.getInt("TargetY");
-            targetZ = tag.getInt("TargetZ");
-            autoSurfaceY = !tag.contains("AutoY") || tag.getBoolean("AutoY");
-            initializedCoords = tag.getBoolean("InitCoords");
-        }
-        if (tag.contains("SkillIdx")) {
-            selectedSkillIndex = tag.getInt("SkillIdx");
-            power = tag.getFloat("Power");
-            damage = tag.getFloat("Damage");
-            speed = tag.getFloat("Speed");
-            width = tag.getFloat("Width");
-            color = tag.getInt("Color");
-            filmsForAll = tag.getBoolean("FilmsForAll");
-            armed = tag.getBoolean("Armed");
-            breakBlocks = !tag.contains("BreakBlocks") || tag.getBoolean("BreakBlocks");
-            eraseAll = tag.getBoolean("EraseAll");
+        if (input.getInt("SkillIdx").isPresent()) {
+            selectedSkillIndex = input.getIntOr("SkillIdx", 0);
+            power = input.getFloatOr("Power", 1.0f);
+            damage = input.getFloatOr("Damage", 100.0f);
+            speed = input.getFloatOr("Speed", 1.0f);
+            width = input.getFloatOr("Width", 1.0f);
+            color = input.getIntOr("Color", 0xFF4FC3F7);
+            filmsForAll = input.getBooleanOr("FilmsForAll", false);
+            armed = input.getBooleanOr("Armed", false);
+            breakBlocks = input.getBooleanOr("BreakBlocks", true);
+            eraseAll = input.getBooleanOr("EraseAll", false);
             sanitizeSkillTuning();
         } else {
             initDefaultSkillTuning();
         }
         waypoints.clear();
-        if (tag.contains("Waypoints", Tag.TAG_LIST)) {
-            ListTag wpList = tag.getList("Waypoints", Tag.TAG_COMPOUND);
-            for (int i = 0; i < wpList.size(); i++) {
-                waypoints.add(SavedWaypoint.fromNbt(wpList.getCompound(i)));
-            }
+        for (ValueInput item : input.childrenListOrEmpty("Waypoints")) {
+            waypoints.add(new SavedWaypoint(
+                    item.getStringOr("Name", ""),
+                    item.getIntOr("X", 0),
+                    item.getIntOr("Y", 0),
+                    item.getIntOr("Z", 0),
+                    item.getBooleanOr("AutoY", true),
+                    item.getStringOr("Dim", "minecraft:overworld")
+            ));
         }
         logs.clear();
-        if (tag.contains("Logs", Tag.TAG_LIST)) {
-            ListTag logList = tag.getList("Logs", Tag.TAG_COMPOUND);
-            for (int i = 0; i < logList.size(); i++) {
-                logs.add(StrikeLogEntry.fromNbt(logList.getCompound(i)));
-            }
+        for (ValueInput item : input.childrenListOrEmpty("Logs")) {
+            logs.add(new StrikeLogEntry(
+                    item.getStringOr("Skill", ""),
+                    item.getIntOr("X", 0),
+                    item.getIntOr("Y", 0),
+                    item.getIntOr("Z", 0),
+                    item.getStringOr("Operator", ""),
+                    item.getLongOr("Time", 0L)
+            ));
         }
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveWithoutMetadata(registries);
     }
 
     @Override
     public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public BlockPos getScreenOpeningData(ServerPlayer player) {
+        return this.worldPosition;
     }
 
     @Override
@@ -487,8 +539,8 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements MenuProvid
 
     @Override
     public @Nullable AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
-        if (player instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
-            serverPlayer.getServer().execute(() -> {
+        if (player instanceof ServerPlayer serverPlayer && serverPlayer.level().getServer() != null) {
+            serverPlayer.level().getServer().execute(() -> {
                 if (!serverPlayer.isRemoved() && serverPlayer.containerMenu instanceof OrbitalConsoleMenu) {
                     ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(this, serverPlayer));
                 }

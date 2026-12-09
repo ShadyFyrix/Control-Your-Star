@@ -3,11 +3,11 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-import java.util.function.Supplier;
+
 
 public record S2CLaunchCutscenePacket(
         Phase phase,
@@ -19,7 +19,16 @@ public record S2CLaunchCutscenePacket(
         int color,
         int estTicks,
         boolean fromDesk
-) {
+)  implements CustomPacketPayload {
+    public static final Type<S2CLaunchCutscenePacket> TYPE = ModNetwork.type("s2c_launch_cutscene");
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CLaunchCutscenePacket> STREAM_CODEC =
+            ModNetwork.codec(S2CLaunchCutscenePacket::encode, S2CLaunchCutscenePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public enum Phase {
         PRESS,
         STRIKE_LIVE,
@@ -75,9 +84,7 @@ public record S2CLaunchCutscenePacket(
         );
     }
 
-    public static void handle(S2CLaunchCutscenePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleLaunchCutscene(msg)));
-        ctx.setPacketHandled(true);
+    public static void handleClient(S2CLaunchCutscenePacket msg) {
+        ClientPacketHandler.handleLaunchCutscene(msg);
     }
 }

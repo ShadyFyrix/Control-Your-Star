@@ -2,7 +2,7 @@ package com.lvs.controlyourstar.mixin.client;
 
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,17 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * console-initiated orbital strikes so the operator does not falsely raise a remote.
  */
 @Mixin(value = HumanoidModel.class, priority = 1200)
-public abstract class CastPosePostMixin<T extends LivingEntity> {
-    @Inject(method = "setupAnim", at = @At("TAIL"))
-    private void cys$restoreArmPose(
-            T entity,
-            float limbSwing,
-            float limbSwingAmount,
-            float ageInTicks,
-            float netHeadYaw,
-            float headPitch,
-            CallbackInfo ci
-    ) {
-        ClientLaunchCutscene.restoreArmPoseIfSuppressed((HumanoidModel<?>) (Object) this, entity);
+public abstract class CastPosePostMixin<T extends HumanoidRenderState> {
+    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
+    private void cys$restoreArmPose(T state, CallbackInfo ci) {
+        ClientLaunchCutscene.restoreArmPoseIfSuppressed((HumanoidModel<?>) (Object) this, state);
     }
 }

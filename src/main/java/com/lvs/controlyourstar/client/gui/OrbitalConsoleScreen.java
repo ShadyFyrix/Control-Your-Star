@@ -23,6 +23,7 @@ import com.lvs.controlyourstar.client.render.WhiteSpaceLayout.CenterHitKind;
 import com.lvs.controlyourstar.client.render.WhiteSpaceLayout.RightHit;
 import com.lvs.controlyourstar.client.render.WhiteSpaceLayout.RightHitKind;
 import com.lvs.controlyourstar.config.ModConfig;
+import com.lvs.controlyourstar.cutscene.OmegaAuthProtocol;
 import com.lvs.controlyourstar.data.SavedWaypoint;
 import com.lvs.controlyourstar.map.MapMath;
 import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
@@ -38,27 +39,31 @@ import com.lvs.controlyourstar.network.C2SUpdateLaunchPolicyPacket;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CLive3DPacket;
 import com.lvs.controlyourstar.registry.ModRegistry;
-import cyou.rimuru.rimulib.mc1201.api.SkillApi;
-import cyou.rimuru.rimulib.mc1201.client.api.FilmApi;
-import cyou.rimuru.rimulib.mc1201.client.api.MenuApi;
-import cyou.rimuru.rimulib.mc1201.client.api.UiApi;
-import cyou.rimuru.rimulib.mc1201.client.cinematic.CameraPose;
-import cyou.rimuru.rimulib.mc1201.client.cinematic.CutsceneDirector;
-import cyou.rimuru.rimulib.mc1201.client.magic.ClientSkills;
-import cyou.rimuru.rimulib.mc1201.client.magic.SkillColors;
-import cyou.rimuru.rimulib.mc1201.client.magic.SkillTuning;
-import cyou.rimuru.rimulib.mc1201.client.ui.SaoUi;
-import cyou.rimuru.rimulib.mc1201.skill.Skill;
-import cyou.rimuru.rimulib.mc1201.skill.Tuning;
+import cyou.rimuru.rimulib.api.SkillApi;
+import cyou.rimuru.rimulib.client.api.FilmApi;
+import cyou.rimuru.rimulib.client.api.MenuApi;
+import cyou.rimuru.rimulib.client.api.UiApi;
+import cyou.rimuru.rimulib.client.cinematic.CameraPose;
+import cyou.rimuru.rimulib.client.cinematic.CutsceneDirector;
+import cyou.rimuru.rimulib.client.magic.ClientSkills;
+import cyou.rimuru.rimulib.client.magic.SkillColors;
+import cyou.rimuru.rimulib.client.magic.SkillTuning;
+import cyou.rimuru.rimulib.client.ui.SaoUi;
+import cyou.rimuru.rimulib.skill.Skill;
+import cyou.rimuru.rimulib.skill.Tuning;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -67,13 +72,13 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
  * Transparent 3D World-Space Interactive Orbital Command Desk Screen powered natively by Rimulib
@@ -212,8 +217,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private double prevLaunchPressAnim = 0.0;
     private long kickAtMs = 0L;
     private long flashAtMs = 0L;
-    private boolean gravitiaConfirmPending = false;
-    private long gravitiaConfirmUntilMs = 0L;
+    private final OmegaAuthProtocol omegaAuth = new OmegaAuthProtocol();
+    private final Random omegaRng = new Random();
+    private double hoverDeskLx = 0.0;
+    private double hoverDeskLy = 0.0;
 
     private int tickCounter = 0;
     private int lastSyncVersion = -1;
@@ -257,7 +264,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (!isScreenOpen() || camera == null || modelView == null || projection == null) {
             return;
         }
-        renderCamPos = camera.getPosition();
+        renderCamPos = camera.position();
         VIEW_PROJ_MATRIX.set(projection).mul(modelView);
         VIEW_PROJ_MATRIX.invert(INV_VIEW_PROJ_MATRIX);
         hasProjectionMatrix = true;
@@ -456,6 +463,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (activeScreenRef.get() == this) {
             activeScreenRef = new WeakReference<>(null);
         }
+        omegaAuth.reset();
+        SupercomputerAnimState.observeScreenSession(consolePos, false, 0, 0);
         stageInitialized = false;
         stageStartEye = null;
         stageStartLook = null;
@@ -485,7 +494,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Intentional no-op: keep 3D world and holographic console desk completely clear and un-dimmed.
     }
 
@@ -513,7 +522,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             return s;
         }
         OrbitalConsoleBlockEntity be = getBlockEntity();
-        return be != null ? be.getRemoteInventory().getStackInSlot(0) : ItemStack.EMPTY;
+        return be != null ? be.getDockedRemote() : ItemStack.EMPTY;
     }
 
     public boolean isArmed() {
@@ -603,7 +612,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     public boolean isGravitiaConfirmPending() {
-        return gravitiaConfirmPending && System.currentTimeMillis() <= gravitiaConfirmUntilMs;
+        return omegaAuth.isUnsealed(System.currentTimeMillis());
     }
 
     public int getSelectedSkillIndex() {
@@ -827,9 +836,14 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         this.prevLaunchPressAnim = this.launchPressAnim;
         launchPressAnim = Math.max(0.0, launchPressAnim - 0.11);
 
-        if (gravitiaConfirmPending && System.currentTimeMillis() > gravitiaConfirmUntilMs) {
-            gravitiaConfirmPending = false;
+        long nowMs = System.currentTimeMillis();
+        if (omegaAuth.tickExpire(nowMs)) {
+            playDeskSound(TssSounds.error(), 0.5f, 0.78f);
         }
+        if (!armed && omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
+            omegaAuth.reset();
+        }
+        SupercomputerAnimState.observeScreenSession(consolePos, true, omegaAuth.stage(), omegaAuth.enteredDigits());
 
         if (live3DMode) {
             int cx = (int) Math.round(viewCenterX);
@@ -1069,6 +1083,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     private void updateDeskRightCursor(double lx, double ly) {
+        this.hoverDeskLx = lx;
+        this.hoverDeskLy = ly;
         if (ly >= ConsoleHubLayout.Z3_MAIN_Y0 - 0.045 && ly <= ConsoleHubLayout.Z3_MAIN_Y1 + 0.06) {
             double splitX = (ConsoleHubLayout.Z3_KEYPAD_X1 + ConsoleHubLayout.Z3_GRAV_X0) * 0.5;
             if (lx >= ConsoleHubLayout.Z3_KEYPAD_X0 - 0.04 && lx <= splitX) {
@@ -1197,13 +1213,28 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             case SAFETY_COVER -> Component.translatable(armed
                     ? "tooltip.control_your_star.safety_armed"
                     : "tooltip.control_your_star.safety_safe").getString();
-            case KEYPAD_BTN -> Component.translatable("tooltip.control_your_star.keypad").getString();
+            case KEYPAD_BTN -> {
+                long nowMs = System.currentTimeMillis();
+                if (omegaAuth.isAwaitingCode(nowMs)) {
+                    char tok = OmegaAuthProtocol.mapKeypadCell(
+                            hoverDeskLx, hoverDeskLy,
+                            ConsoleHubLayout.Z3_KEYPAD_X0, ConsoleHubLayout.Z3_KEYPAD_X1,
+                            ConsoleHubLayout.Z3_MAIN_Y0, ConsoleHubLayout.Z3_MAIN_Y1);
+                    yield Component.translatable("tooltip.control_your_star.keypad_omega",
+                            OmegaAuthProtocol.keyLabel(tok), omegaAuth.expectedCode()).getString();
+                }
+                yield Component.translatable("tooltip.control_your_star.keypad").getString();
+            }
             case LAUNCH_BTN -> {
                 if (!remoteReady) {
                     yield Component.translatable("tooltip.control_your_star.launch_no_remote").getString();
                 }
+                TssBridge.SkillMetadata selSk = ClientConsoleState.findSkillByIndex(selectedSkillIndex);
+                boolean selGrav = selSk != null && selSk.isGravitia();
                 if (!armed) {
-                    yield Component.translatable("tooltip.control_your_star.launch_arm_click").getString();
+                    yield Component.translatable(selGrav
+                            ? "tooltip.control_your_star.gravitia_sealed"
+                            : "tooltip.control_your_star.launch_arm_click").getString();
                 }
                 if (ClientConsoleState.isStrikeActiveLocked()) {
                     yield Component.translatable("tooltip.control_your_star.launch_strike_active").getString();
@@ -1212,9 +1243,17 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 if (cd > 0) {
                     yield Component.translatable("tooltip.control_your_star.launch_cooldown", (cd + 19) / 20).getString();
                 }
-                yield Component.translatable(isGravitiaConfirmPending()
-                        ? "tooltip.control_your_star.launch_gravitia_warn"
-                        : "tooltip.control_your_star.launch_ready").getString();
+                if (selGrav) {
+                    long nowMs = System.currentTimeMillis();
+                    if (omegaAuth.isUnsealed(nowMs)) {
+                        yield Component.translatable("tooltip.control_your_star.gravitia_confirm").getString();
+                    }
+                    if (omegaAuth.isAwaitingCode(nowMs)) {
+                        yield Component.translatable("tooltip.control_your_star.gravitia_enter_code", omegaAuth.expectedCode()).getString();
+                    }
+                    yield Component.translatable("tooltip.control_your_star.gravitia_ready").getString();
+                }
+                yield Component.translatable("tooltip.control_your_star.launch_ready").getString();
             }
             case GRAVITIA_BTN -> {
                 if (!remoteReady) {
@@ -1238,9 +1277,14 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 if (cd > 0) {
                     yield Component.translatable("tooltip.control_your_star.launch_cooldown", (cd + 19) / 20).getString();
                 }
-                yield Component.translatable(isGravitiaConfirmPending()
-                        ? "tooltip.control_your_star.gravitia_confirm"
-                        : "tooltip.control_your_star.gravitia_ready").getString();
+                long nowMs = System.currentTimeMillis();
+                if (omegaAuth.isUnsealed(nowMs)) {
+                    yield Component.translatable("tooltip.control_your_star.gravitia_confirm").getString();
+                }
+                if (omegaAuth.isAwaitingCode(nowMs)) {
+                    yield Component.translatable("tooltip.control_your_star.gravitia_enter_code", omegaAuth.expectedCode()).getString();
+                }
+                yield Component.translatable("tooltip.control_your_star.gravitia_ready").getString();
             }
             case ABORT_BTN -> Component.translatable("tooltip.control_your_star.abort").getString();
             case JOG_WHEEL -> {
@@ -1395,8 +1439,63 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
         if (modalMode != ModalMode.NONE) {
             renderInlineModal(graphics);
+        } else if (!inventoryDrawerOpen && omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
+            renderOmegaAuthBanner(graphics);
         }
-        graphics.flush();
+    }
+
+    private void renderOmegaAuthBanner(GuiGraphics g) {
+        long now = System.currentTimeMillis();
+        if (omegaAuth.tickExpire(now)) {
+            return;
+        }
+        int secs = omegaAuth.remainingSeconds(now);
+        boolean unsealed = omegaAuth.isUnsealed(now);
+        int bw = Math.min(340, width - 24);
+        int bh = unsealed ? 34 : 46;
+        int bx = (width - bw) / 2;
+        int by = 10;
+
+        float pulse = 0.5f + 0.5f * Mth.sin((now % 1000L) / 1000.0f * Mth.TWO_PI);
+        int rim = unsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_VIOLET;
+        SaoUi.shadow(g, bx, by + 2, bw, bh, 0x010409, 0.72f, SaoUi.C8, false);
+        WhiteSpaceHubPanels.drawRoundedPlate(g, bx, by, bw, bh,
+                unsealed ? 0x260A14 : 0x130B24, 0.94f, rim, 0.75f + 0.25f * pulse, SaoUi.C8);
+
+        if (unsealed) {
+            String title = "OMEGA VAULT UNSEALED  ·  CLICK GRAVITIA CORE TO IGNITE (" + secs + "s)";
+            UiApi.text(g, UiApi.Font.LABEL, title, bx + bw * 0.5f, by + 13.5f, 0.5f, 0.72f, 0xFFFCA5A5);
+            String sub = "SINGLE CLICK TO LAUNCH SS-06 GRAVITIA   ·   [ESC] ABORT";
+            UiApi.text(g, UiApi.Font.MONO, sub, bx + bw * 0.5f, by + 26.5f, 0.5f, 0.64f, 0xFFE9D5FF);
+            return;
+        }
+
+        String header = "OMEGA PROTOCOL  ·  ENTER CODE  " + omegaAuth.expectedCode() + "  (" + secs + "s)";
+        UiApi.text(g, UiApi.Font.LABEL, header, bx + bw * 0.5f, by + 12.5f, 0.5f, 0.74f, 0xFFE9D5FF);
+
+        // 4 visual digit slots
+        String entered = omegaAuth.enteredCode();
+        int slotW = 24;
+        int slotGap = 6;
+        int totalSlotsW = slotW * 4 + slotGap * 3;
+        int sx0 = bx + (bw - totalSlotsW) / 2;
+        int sy = by + 18;
+        for (int i = 0; i < 4; i++) {
+            int sx = sx0 + i * (slotW + slotGap);
+            boolean filled = i < entered.length();
+            boolean nextSlot = i == entered.length();
+            WhiteSpaceHubPanels.drawRoundedPlate(g, sx, sy, slotW, 15,
+                    filled ? 0x2E1065 : 0x0B1324, 0.95f,
+                    filled ? WhiteSpaceHubPanels.CYBER_EMERALD
+                            : (nextSlot ? WhiteSpaceHubPanels.CYBER_AMBER : WhiteSpaceHubPanels.CYBER_VIOLET),
+                    filled || nextSlot ? 1.0f : 0.65f, SaoUi.C4);
+            String ch = filled ? String.valueOf(entered.charAt(i)) : "_";
+            UiApi.text(g, UiApi.Font.LABEL, ch, sx + slotW * 0.5f, sy + 11.0f, 0.5f, 0.80f,
+                    filled ? 0xFF6EE7B7 : 0xFFCBD5E1);
+        }
+
+        String hintText = "CLICK 3D KEYPAD OR TYPE 0-9   ·   [BACKSPACE] CLR   ·   [ESC] CANCEL";
+        UiApi.text(g, UiApi.Font.MONO, hintText, bx + bw * 0.5f, by + 41.5f, 0.5f, 0.58f, 0xFFC4B5FD);
     }
 
     @Override
@@ -1434,7 +1533,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             graphics.fill(sx, sy, sx + 18, sy + 18, 0xCC112234);
             graphics.renderOutline(sx, sy, 18, 18, 0x6638BDF8);
         }
-        graphics.flush();
     }
 
     @Override
@@ -1487,7 +1585,10 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         if (CutsceneDirector.active() || ClientLaunchCutscene.isActive()) {
             return false;
         }
@@ -1506,7 +1607,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         this.topPos = drawerY();
         if (inventoryDrawerOpen) {
             if (isInsideDrawer(mouseX, mouseY)) {
-                return super.mouseClicked(mouseX, mouseY, button);
+                return super.mouseClicked(event, isDoubleClick);
             }
             if (!isInsideInvPill(mouseX, mouseY)) {
                 inventoryDrawerOpen = false;
@@ -1559,9 +1660,9 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 if (hoverSkillSlot >= 0 && absIdx >= 0 && absIdx < skills.size()) {
                     TssBridge.SkillMetadata sm = skills.get(absIdx);
                     Skill rimuSkill = SkillApi.byIndex(TssBridge.TSS_NAMESPACE, sm.index());
-                    if (hasShiftDown() && ClientConsoleState.getRemainingCooldownTicks(sm.index()) > 0
+                    if ((minecraft != null && minecraft.hasShiftDown()) && ClientConsoleState.getRemainingCooldownTicks(sm.index()) > 0
                             && minecraft != null && minecraft.player != null
-                            && (minecraft.player.isCreative() || minecraft.player.hasPermissions(2))) {
+                            && (minecraft.player.isCreative() || minecraft.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))) {
                         ModNetwork.sendToServer(new C2SClearCooldownsPacket(consolePos));
                         playDeskSound(TssSounds.confirm(), 0.55f, 1.4f);
                         return true;
@@ -1601,7 +1702,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                         eraseAll = false;
                     }
                     color = ClientRimulibIntegration.resolveSkillColor(sm.index(), sm.color());
-                    gravitiaConfirmPending = false;
+                    omegaAuth.reset();
                     if (sm.selectWarning() != null && !sm.selectWarning().isBlank()) {
                         ClientConsoleState.showFeedback(false, Component.translatable(sm.selectWarning()));
                     }
@@ -1615,7 +1716,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 return true;
             }
             case PAD_Y -> {
-                if (button == 1 || hasShiftDown()) {
+                if (button == 1 || (minecraft != null && minecraft.hasShiftDown())) {
                     autoSurfaceY = !autoSurfaceY;
                     pushStateToServer();
                     playDeskSound(TssSounds.uiClick(), 0.5f, 1.3f);
@@ -1767,7 +1868,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 return true;
             }
             case TOGGLE_COOLDOWN -> {
-                if (button == 1 || hasShiftDown()) {
+                if (button == 1 || (minecraft != null && minecraft.hasShiftDown())) {
                     ModNetwork.sendToServer(new C2SUpdateLaunchPolicyPacket(
                             ClientConsoleState.getPolicyCooldownSeconds(),
                             ClientConsoleState.isPolicyPerSkillScope(),
@@ -1893,12 +1994,12 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 return true;
             }
             case REMOTE_DOCK -> {
-                handleRemoteDockClick(button == 1 || hasShiftDown());
+                handleRemoteDockClick(button == 1 || (minecraft != null && minecraft.hasShiftDown()));
                 return true;
             }
             case SAFETY_COVER -> {
                 armed = !armed;
-                gravitiaConfirmPending = false;
+                omegaAuth.reset();
                 pushStateToServer();
                 SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.FLIP_SAFETY, 14);
                 playDeskSound(TssSounds.safetyArm(), 0.8f, armed ? 1.1f : 0.85f);
@@ -1906,6 +2007,14 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             case KEYPAD_BTN -> {
                 SupercomputerAnimState.triggerKeypadPress(consolePos);
+                if (omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
+                    char tok = OmegaAuthProtocol.mapKeypadCell(
+                            hoverDeskLx, hoverDeskLy,
+                            ConsoleHubLayout.Z3_KEYPAD_X0, ConsoleHubLayout.Z3_KEYPAD_X1,
+                            ConsoleHubLayout.Z3_MAIN_Y0, ConsoleHubLayout.Z3_MAIN_Y1);
+                    handleOmegaKeyInput(tok);
+                    return true;
+                }
                 if (button == 1) {
                     targetX = consolePos.getX();
                     targetZ = consolePos.getZ();
@@ -1930,9 +2039,12 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             case LAUNCH_BTN -> {
                 boolean hasRemote = !ClientConsoleState.isRequireRemote() || TssBridge.isStellarRemote(getDockedRemoteStack());
-                if (hasRemote && !armed) {
+                TssBridge.SkillMetadata selSkill = ClientConsoleState.findSkillByIndex(selectedSkillIndex);
+                boolean isSelGrav = selSkill != null && selSkill.isGravitia();
+                // Gravitia NEVER auto-arms: player must manually flip the physical Safety Interlock Lever first
+                if (hasRemote && !armed && !isSelGrav) {
                     armed = true;
-                    gravitiaConfirmPending = false;
+                    omegaAuth.reset();
                     pushStateToServer();
                     SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.FLIP_SAFETY, 14);
                     playDeskSound(TssSounds.safetyArm(), 0.8f, 1.1f);
@@ -2037,11 +2149,14 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         this.lastMouseX = mouseX;
         this.lastMouseY = mouseY;
         if (inventoryDrawerOpen && isInsideDrawer(mouseX, mouseY)) {
-            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return super.mouseDragged(event, dragX, dragY);
         }
         if (!hasProjectionMatrix || basis == null) {
             return false;
@@ -2107,7 +2222,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        int button = event.button();
         if (panningViewport && button == 1) {
             panningViewport = false;
             if (!live3DMode) {
@@ -2125,11 +2241,11 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             pushStateToServer();
             return true;
         }
-        return inventoryDrawerOpen && super.mouseReleased(mouseX, mouseY, button);
+        return inventoryDrawerOpen && super.mouseReleased(event);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double delta) {
         if (delta == 0.0 || modalMode != ModalMode.NONE) {
             return false;
         }
@@ -2175,11 +2291,12 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             targetScrollOffset = Mth.clamp(targetScrollOffset + (delta < 0 ? 1 : -1), 0, maxOff);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.mouseScrolled(mouseX, mouseY, scrollX, delta);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
         if (modalMode != ModalMode.NONE) {
             if (keyCode == GLFW.GLFW_KEY_V && modalMode == ModalMode.NONE) {
             cyclePovPreset();
@@ -2200,12 +2317,20 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             return true;
         }
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE && omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
+            handleOmegaKeyInput('\b');
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_V && modalMode == ModalMode.NONE) {
             cyclePovPreset();
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            if (inventoryDrawerOpen) {
+            if (omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
+                omegaAuth.reset();
+                playDeskSound(TssSounds.uiClick(), 0.50f, 0.85f);
+                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_cancelled"));
+            } else if (inventoryDrawerOpen) {
                 inventoryDrawerOpen = false;
                 playDeskSound(TssSounds.uiClick(), 0.45f, 0.95f);
             } else {
@@ -2213,11 +2338,19 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
+    public boolean charTyped(CharacterEvent event) {
+        char codePoint = (char) event.codepoint();
+        if (modalMode == ModalMode.NONE && omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
+            if ((codePoint >= '0' && codePoint <= '9') || codePoint == 'c' || codePoint == 'C') {
+                SupercomputerAnimState.triggerKeypadPress(consolePos);
+                handleOmegaKeyInput(codePoint);
+                return true;
+            }
+        }
         if (modalMode != ModalMode.NONE) {
             if (modalMode == ModalMode.SAVE_WP) {
                 if (codePoint >= 32 && codePoint < 127 && modalBuffer.length() < SavedWaypoint.MAX_NAME_LENGTH) {
@@ -2245,7 +2378,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             return true;
         }
-        return super.charTyped(codePoint, modifiers);
+        return super.charTyped(event);
     }
 
     private void lockAtViewportHover() {
@@ -2400,7 +2533,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         }
         int cd = ClientConsoleState.getRemainingCooldownTicks(sm.index());
         if (cd > 0 && minecraft != null && minecraft.player != null
-                && (minecraft.player.isCreative() || minecraft.player.hasPermissions(2))) {
+                && (minecraft.player.isCreative() || minecraft.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))) {
             return Component.translatable("tooltip.control_your_star.skill_cooldown_clear", sm.title(), (cd + 19) / 20).getString();
         }
         if (sm.selectWarning() != null && !sm.selectWarning().isBlank()) {
@@ -2461,16 +2594,16 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     private int minBuildY() {
-        return (minecraft != null && minecraft.level != null) ? minecraft.level.getMinBuildHeight() : -64;
+        return (minecraft != null && minecraft.level != null) ? minecraft.level.getMinY() : -64;
     }
 
     private int maxBuildY() {
-        return (minecraft != null && minecraft.level != null) ? (minecraft.level.getMaxBuildHeight() - 1) : 320;
+        return (minecraft != null && minecraft.level != null) ? minecraft.level.getMaxY() : 320;
     }
 
     private String currentDimensionId() {
         return (minecraft != null && minecraft.level != null)
-                ? minecraft.level.dimension().location().toString()
+                ? minecraft.level.dimension().identifier().toString()
                 : "minecraft:overworld";
     }
 
@@ -2603,17 +2736,19 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         boolean confirmGrav = false;
         if (skill.isGravitia()) {
             if (!ClientConsoleState.isAllowGravitia()) {
+                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.gravitia_locked"));
+                playDeskSound(TssSounds.error(), 0.55f, 0.7f);
                 return;
             }
             long now = System.currentTimeMillis();
-            if (!gravitiaConfirmPending || now > gravitiaConfirmUntilMs) {
-                gravitiaConfirmPending = true;
-                gravitiaConfirmUntilMs = now + 5000L;
-                playDeskSound(TssSounds.gravitiaHatch(), 0.8f, 0.7f);
+            if (!omegaAuth.isUnsealed(now)) {
+                beginOrRemindOmegaAuth(now);
                 return;
             }
             confirmGrav = true;
-            gravitiaConfirmPending = false;
+            omegaAuth.reset();
+        } else {
+            omegaAuth.reset();
         }
 
         SupercomputerAnimState.setActiveLaunchIsGravitia(skill.isGravitia());
@@ -2626,12 +2761,48 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (!cutscenesOn) {
             SupercomputerAnimState.triggerLaunchShockwave(consolePos, skill.isGravitia());
             SupercomputerAnimState.triggerPostLaunchCooldown(consolePos);
-            ClientLaunchCutscene.armSilentLaunchSuppression(12_000L);
+            ClientLaunchCutscene.armSilentLaunchSuppression(OmegaAuthProtocol.silentSuppressionDurationMs(skill.isGravitia()));
             CutsceneDirector.setEnabled(false);
             playDeskSound(TssSounds.launchPress(), 0.8f, 1.25f);
         }
         pushStateToServer();
         ModNetwork.sendToServer(new C2SFireStrikePacket(consolePos, confirmGrav, true, cutscenesOn, false));
+    }
+
+    private void beginOrRemindOmegaAuth(long now) {
+        if (!omegaAuth.isAwaitingCode(now)) {
+            String code = omegaAuth.startChallenge(now, omegaRng);
+            SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 14);
+            playDeskSound(TssSounds.gravitiaHatch(), 0.80f, 0.82f);
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_enter_code", code));
+        } else {
+            playDeskSound(TssSounds.uiClick(), 0.65f, 1.05f);
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_enter_code", omegaAuth.expectedCode()));
+        }
+    }
+
+    private void handleOmegaKeyInput(char key) {
+        long now = System.currentTimeMillis();
+        OmegaAuthProtocol.KeyResult res = omegaAuth.inputKey(key, now);
+        switch (res) {
+            case DIGIT_OK -> {
+                int len = omegaAuth.enteredDigits();
+                playDeskSound(TssSounds.gravitiaHatch(), 0.72f, 0.86f + len * 0.14f);
+            }
+            case WRONG_DIGIT -> {
+                playDeskSound(TssSounds.error(), 0.68f, 0.75f);
+                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_wrong_digit", omegaAuth.expectedCode()));
+            }
+            case CLEARED -> playDeskSound(TssSounds.uiClick(), 0.55f, 0.85f);
+            case UNSEALED -> {
+                SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 16);
+                SupercomputerAnimState.spawnGravitiaBurst(consolePos);
+                playDeskSound(TssSounds.gravitiaHatch(), 0.92f, 1.28f);
+                ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
+            }
+            case IGNORED -> {
+            }
+        }
     }
 
     private void triggerGravitiaLaunch() {
@@ -2642,29 +2813,22 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             return;
         }
         if (!ClientConsoleState.isAllowGravitia()) {
+            ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.gravitia_locked"));
             playDeskSound(TssSounds.error(), 0.5f, 0.65f);
             return;
         }
-        long now = System.currentTimeMillis();
         if (!armed) {
-            armed = true;
-            gravitiaConfirmPending = true;
-            gravitiaConfirmUntilMs = now + 5000L;
-            pushStateToServer();
-            SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 16);
-            SupercomputerAnimState.spawnGravitiaBurst(consolePos);
-            playDeskSound(TssSounds.gravitiaHatch(), 0.8f, 0.85f);
+            // Strict Step 1: NEVER auto-arm Gravitia — player must flip the physical Safety Interlock Lever first
+            ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.not_armed"));
+            playDeskSound(TssSounds.error(), 0.72f, 0.70f);
             return;
         }
-        if (!gravitiaConfirmPending || now > gravitiaConfirmUntilMs) {
-            gravitiaConfirmPending = true;
-            gravitiaConfirmUntilMs = now + 5000L;
-            SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 14);
-            SupercomputerAnimState.spawnGravitiaBurst(consolePos);
-            playDeskSound(TssSounds.gravitiaHatch(), 0.85f, 1.05f);
+        long now = System.currentTimeMillis();
+        if (!omegaAuth.isUnsealed(now)) {
+            beginOrRemindOmegaAuth(now);
             return;
         }
-        gravitiaConfirmPending = false;
+        omegaAuth.reset();
         SupercomputerAnimState.setActiveLaunchIsGravitia(true);
         launchPressAnim = 1.0;
         SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.PRESS_GRAVITIA, 18);
@@ -2674,7 +2838,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (!cutscenesOn) {
             SupercomputerAnimState.triggerLaunchShockwave(consolePos, true);
             SupercomputerAnimState.triggerPostLaunchCooldown(consolePos);
-            ClientLaunchCutscene.armSilentLaunchSuppression(12_000L);
+            ClientLaunchCutscene.armSilentLaunchSuppression(OmegaAuthProtocol.SILENT_GRAVITIA_SUPPRESS_MS);
             CutsceneDirector.setEnabled(false);
             playDeskSound(TssSounds.launchPress(), 0.85f, 1.35f);
         }

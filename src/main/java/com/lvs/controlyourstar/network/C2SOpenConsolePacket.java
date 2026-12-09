@@ -5,14 +5,24 @@ import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.NetworkHooks;
 
-import java.util.function.Supplier;
 
-public record C2SOpenConsolePacket(BlockPos consolePos) {
+public record C2SOpenConsolePacket(BlockPos consolePos)  implements CustomPacketPayload {
+    public static final Type<C2SOpenConsolePacket> TYPE = ModNetwork.type("c2s_open_console");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SOpenConsolePacket> STREAM_CODEC =
+            ModNetwork.codec(C2SOpenConsolePacket::encode, C2SOpenConsolePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public static void encode(C2SOpenConsolePacket pkt, FriendlyByteBuf buf) {
         buf.writeBlockPos(pkt.consolePos);
     }
@@ -21,9 +31,7 @@ public record C2SOpenConsolePacket(BlockPos consolePos) {
         return new C2SOpenConsolePacket(buf.readBlockPos());
     }
 
-    public static void handle(C2SOpenConsolePacket pkt, Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> {
-            ServerPlayer player = ctx.get().getSender();
+    public static void handleServer(C2SOpenConsolePacket pkt, ServerPlayer player) {
             if (player == null || player.level() == null) {
                 return;
             }
@@ -35,10 +43,8 @@ public record C2SOpenConsolePacket(BlockPos consolePos) {
                 return;
             }
             if (player.level().getBlockEntity(pkt.consolePos) instanceof OrbitalConsoleBlockEntity console) {
-                NetworkHooks.openScreen(player, console, console.getBlockPos());
+                player.openMenu(console);
                 ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
             }
-        });
-        ctx.get().setPacketHandled(true);
     }
 }

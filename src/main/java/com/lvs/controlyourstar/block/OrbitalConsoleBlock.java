@@ -1,19 +1,18 @@
 package com.lvs.controlyourstar.block;
 
-import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.bridge.TssBridge;
+import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.camera.OrbitalCameraManager;
 import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import com.lvs.controlyourstar.item.CoordinateCardItem;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
-import com.lvs.controlyourstar.registry.ModRegistry;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
@@ -33,10 +32,10 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
+    public static final MapCodec<OrbitalConsoleBlock> CODEC = simpleCodec(OrbitalConsoleBlock::new);
     public static final double MAX_INTERACT_DIST_SQ = 64.0;
     public static final BooleanProperty LINKED = BooleanProperty.create("linked");
     public static final BooleanProperty ARMED = BooleanProperty.create("armed");
@@ -58,6 +57,11 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
     }
 
     @Override
+    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
+        return CODEC;
+    }
+
+    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, LINKED, ARMED);
     }
@@ -71,7 +75,7 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
     }
 
     @Override
-    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
@@ -81,44 +85,72 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
     }
 
     @Override
-    public @Nullable MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
+    protected @Nullable MenuProvider getMenuProvider(BlockState state, Level level, BlockPos pos) {
         BlockEntity be = level.getBlockEntity(pos);
         return be instanceof OrbitalConsoleBlockEntity console ? console : null;
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        ItemStack held = player.getItemInHand(hand);
+    protected InteractionResult useItemOn(
+            ItemStack held,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            BlockHitResult hit
+    ) {
         if (held.getItem() instanceof CoordinateCardItem && CoordinateCardItem.hasCoordinates(held)) {
-            if (!level.isClientSide && level.getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
+            if (!level.isClientSide() && level.getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
                 if (console.importFromCoordinateCard(held, player)) {
                     return InteractionResult.CONSUME;
                 }
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
 
         if (player.isShiftKeyDown() && level.getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
-            if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
-                ItemStack docked = console.getRemoteInventory().getStackInSlot(0);
+            if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+                ItemStack docked = console.getDockedRemote();
                 if (docked.isEmpty() && TssBridge.isStellarRemote(held)) {
-                    console.getRemoteInventory().setStackInSlot(0, held.copyWithCount(1));
+                    console.setDockedRemote(held.copyWithCount(1));
                     if (!player.getAbilities().instabuild) {
                         held.shrink(1);
                     }
                     TssSounds.playWorld(level, pos, TssSounds.dockInsert(), SoundSource.BLOCKS, 0.85f, 1.0f);
                     ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(console, serverPlayer));
-                } else if (!docked.isEmpty() && held.isEmpty()) {
-                    ItemStack extracted = console.getRemoteInventory().extractItem(0, 1, false);
-                    player.setItemInHand(hand, extracted);
+                    return InteractionResult.CONSUME;
+                }
+            } else if (TssBridge.isStellarRemote(held)) {
+                return InteractionResult.SUCCESS;
+            }
+        }
+
+        return InteractionResult.TRY_WITH_EMPTY_HAND;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            BlockHitResult hit
+    ) {
+        if (player.isShiftKeyDown() && level.getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
+            if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+                ItemStack docked = console.getDockedRemote();
+                if (!docked.isEmpty() && player.getMainHandItem().isEmpty()) {
+                    ItemStack extracted = console.extractDockedRemote();
+                    player.setItemInHand(InteractionHand.MAIN_HAND, extracted);
                     TssSounds.playWorld(level, pos, TssSounds.dockEject(), SoundSource.BLOCKS, 0.85f, 1.0f);
                     ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(console, serverPlayer));
                 }
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
 
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
 
@@ -127,22 +159,9 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
             if (OrbitalCameraManager.isActive(serverPlayer.getUUID())) {
                 OrbitalCameraManager.exit(serverPlayer, true);
             }
-            NetworkHooks.openScreen(serverPlayer, console, console.getBlockPos());
+            serverPlayer.openMenu(console);
             ModNetwork.sendToPlayer(serverPlayer, S2CConsoleSyncPacket.create(console, serverPlayer));
         }
         return InteractionResult.CONSUME;
-    }
-
-    @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock())) {
-            if (level.getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
-                ItemStack docked = console.getRemoteInventory().getStackInSlot(0);
-                if (!docked.isEmpty()) {
-                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.8, pos.getZ() + 0.5, docked);
-                }
-            }
-            super.onRemove(state, level, pos, newState, isMoving);
-        }
     }
 }

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " R ",
+    "PCP",
+    " I "
+  ],
+  "key": {
+    "R": "minecraft:redstone",
+    "P": "minecraft:paper",
+    "C": "minecraft:compass",
+    "I": "minecraft:iron_nugget"
+  },
+  "result": {
+    "id": "control_your_star:coordinate_card",
+    "count": 2
+  }
+}

@@ -17,9 +17,13 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.state.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,6 +31,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -36,8 +41,56 @@ import java.util.List;
  * - Curved 3-Wing Retina SaoUi WhiteSpace Hub above the console
  * - Sleek machined lower Physical Deck hardware
  */
-public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsoleBlockEntity> {
+public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsoleBlockEntity, OrbitalConsoleRenderer.ConsoleRenderState> {
+    public static final class ConsoleRenderState extends BlockEntityRenderState {
+        public @Nullable OrbitalConsoleBlockEntity blockEntity;
+        public float partialTick;
+        public final ItemStackRenderState dockedRemoteState = new ItemStackRenderState();
+    }
+
     public OrbitalConsoleRenderer(BlockEntityRendererProvider.Context ctx) {
+    }
+
+    @Override
+    public ConsoleRenderState createRenderState() {
+        return new ConsoleRenderState();
+    }
+
+    @Override
+    public void extractRenderState(
+            OrbitalConsoleBlockEntity be,
+            ConsoleRenderState renderState,
+            float partialTick,
+            Vec3 cameraPosition,
+            @Nullable ModelFeatureRenderer.CrumblingOverlay crumblingOverlay
+    ) {
+        BlockEntityRenderer.super.extractRenderState(be, renderState, partialTick, cameraPosition, crumblingOverlay);
+        renderState.blockEntity = be;
+        renderState.partialTick = partialTick;
+        ItemStack stackToRender = be.getDockedRemote();
+        if (stackToRender.isEmpty()) {
+            SupercomputerAnimState.Entry anim = SupercomputerAnimState.getOrCreate(be.getBlockPos());
+            if (anim.dockEjectTimer > 0 && !anim.cachedRemote.isEmpty()) {
+                stackToRender = anim.cachedRemote;
+            }
+        }
+        if (!stackToRender.isEmpty()) {
+            Minecraft.getInstance().getItemModelResolver().updateForTopItem(
+                    renderState.dockedRemoteState,
+                    stackToRender,
+                    ItemDisplayContext.FIXED,
+                    be.getLevel(),
+                    null,
+                    0
+            );
+        } else {
+            renderState.dockedRemoteState.clear();
+        }
+    }
+
+    @Override
+    public boolean shouldRenderOffScreen() {
+        return true;
     }
 
     @Override
@@ -46,13 +99,28 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
     }
 
     @Override
-    public void render(
+    public void submit(
+            ConsoleRenderState renderState,
+            PoseStack poseStack,
+            SubmitNodeCollector collector,
+            CameraRenderState cameraState
+    ) {
+        OrbitalConsoleBlockEntity be = renderState.blockEntity;
+        if (be == null || be.isRemoved()) {
+            return;
+        }
+        SubmitBufferSource submitBuffer = new SubmitBufferSource();
+        renderInternal(be, renderState.partialTick, poseStack, submitBuffer, collector, renderState.dockedRemoteState);
+        submitBuffer.flushTo(collector);
+    }
+
+    private void renderInternal(
             OrbitalConsoleBlockEntity be,
             float partialTick,
             PoseStack poseStack,
             MultiBufferSource buffer,
-            int packedLight,
-            int packedOverlay
+            SubmitNodeCollector collector,
+            ItemStackRenderState dockedRemoteState
     ) {
         BlockPos pos = be.getBlockPos();
         BlockState state = be.getBlockState();
@@ -67,7 +135,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         ConsoleBasis basis = ConsoleHubLayout.computeBasis(pos, facing);
         Vec3 refOrigin = Vec3.atLowerCornerOf(pos);
 
-        ItemStack remote = be.getRemoteInventory().getStackInSlot(0);
+        ItemStack remote = be.getDockedRemote();
         boolean hasRemote = !remote.isEmpty();
         boolean remoteLinked = linked || hasRemote;
         SupercomputerAnimState.observeRemoteState(pos, remoteLinked, true);
@@ -75,7 +143,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         float uplinkIntensity = ClientLaunchCutscene.getUplinkBeamIntensity(pos, partialTick);
 
         float dockAnim = SupercomputerAnimState.lerpDockAnim(anim, partialTick);
-        float dockBayOpen = SupercomputerAnimState.lerpDockBayOpen(anim, partialTick);
+        float dockBayOpen = SupercomputerAnimState.lerpDockBayEased(anim, partialTick);
         float dockInsertProg = SupercomputerAnimState.getDockInsertProgress(anim, partialTick);
         float gravHatchAnim = SupercomputerAnimState.lerpGravHatchAnim(anim, partialTick);
         float abortPressAnim = SupercomputerAnimState.lerpAbortPressAnim(anim, partialTick);
@@ -85,6 +153,12 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         float coreAngle = SupercomputerAnimState.lerpCoreAngle(anim, partialTick);
         float ventOpen = SupercomputerAnimState.lerpVentOpen(anim, partialTick);
         float shockwaveProg = SupercomputerAnimState.lerpShockwaveProg(anim, partialTick);
+        float fanAngle = SupercomputerAnimState.lerpFanAngle(anim, partialTick);
+        float powerUp = SupercomputerAnimState.lerpPowerUp(anim, partialTick);
+
+        Minecraft mcLod = Minecraft.getInstance();
+        boolean withinAmbientLod = mcLod == null || mcLod.player == null
+                || mcLod.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 576.0;
 
         if (cinematicOwnsDesk) {
             HubRenderHelper.drawProjectorBeams(poseStack, buffer, refOrigin, basis, remoteLinked, armed, timeSec);
@@ -92,6 +166,11 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                     poseStack, buffer, refOrigin, basis,
                     remoteLinked, armed, dockAnim, coreAngle, ventOpen, uplinkIntensity
             );
+            if (withinAmbientLod) {
+                HubRenderHelper.drawAmbientHardwareV2(
+                        poseStack, buffer, refOrigin, basis, remoteLinked, armed, timeSec, fanAngle, powerUp
+                );
+            }
             return;
         }
 
@@ -151,7 +230,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                             timeSec
                     ));
 
-            renderDockedRemoteItem(poseStack, buffer, refOrigin, basis, facing, activeRemote, be, anim, dockBayOpen, partialTick);
+            renderDockedRemoteItem(poseStack, collector, dockedRemoteState, refOrigin, basis, facing, activeRemote, be, anim, dockBayOpen, partialTick);
 
             activeScreen.requestActiveRendererFeed();
             WhiteSpaceHubPanels.requestUpdate(activeScreen.buildPanelSnapshot(timeSec));
@@ -177,6 +256,9 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
             HubRenderHelper.drawSupercomputerCoreAndVents(
                     poseStack, buffer, refOrigin, basis,
                     activeRemoteOk, activeArmed, dockAnim, coreAngle, ventOpen, uplinkIntensity
+            );
+            HubRenderHelper.drawAmbientHardwareV2(
+                    poseStack, buffer, refOrigin, basis, activeRemoteOk, activeArmed, timeSec, fanAngle, powerUp
             );
             renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim);
             return;
@@ -225,7 +307,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                         timeSec
                 ));
 
-        renderDockedRemoteItem(poseStack, buffer, refOrigin, basis, facing, remote, be, anim, dockBayOpen, partialTick);
+        renderDockedRemoteItem(poseStack, collector, dockedRemoteState, refOrigin, basis, facing, remote, be, anim, dockBayOpen, partialTick);
 
         // 2. Idle in-world hologram uses 60 FPS 2D heightmap cache (zero 3D PIP GPU drain)
         Minecraft mc = Minecraft.getInstance();
@@ -284,6 +366,11 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 poseStack, buffer, refOrigin, basis,
                 remoteLinked, armed, dockAnim, coreAngle, ventOpen, uplinkIntensity
         );
+        if (withinAmbientLod) {
+            HubRenderHelper.drawAmbientHardwareV2(
+                    poseStack, buffer, refOrigin, basis, remoteLinked, armed, timeSec, fanAngle, powerUp
+            );
+        }
         renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim);
     }
 
@@ -354,7 +441,8 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
 
     private static void renderDockedRemoteItem(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitNodeCollector collector,
+            ItemStackRenderState dockedRemoteState,
             Vec3 refOrigin,
             ConsoleBasis basis,
             Direction facing,
@@ -416,9 +504,9 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         poseStack.mulPose(Axis.XP.rotationDegrees(pitchDeg));
         poseStack.mulPose(Axis.ZP.rotationDegrees(rollDeg));
         poseStack.scale(0.32f, 0.32f, 0.32f);
-        ItemRenderer ir = Minecraft.getInstance().getItemRenderer();
-        ir.renderStatic(stackToRender, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                poseStack, buffer, be.getLevel(), 0);
+        if (!dockedRemoteState.isEmpty()) {
+            dockedRemoteState.submit(poseStack, collector, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+        }
         poseStack.popPose();
     }
 

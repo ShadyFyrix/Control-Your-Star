@@ -4,6 +4,7 @@ import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CSatelliteCameraPacket;
+import com.lvs.controlyourstar.registry.ModRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
@@ -37,10 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * streaming real chunks, blocks, moving entities, and strike beams straight to the client.
  */
 public final class OrbitalCameraManager {
-    private static final TicketType<ChunkPos> ANCHOR_TICKET =
-            TicketType.create("cys_sat_anchor", Comparator.comparingLong(ChunkPos::toLong));
-    private static final TicketType<ChunkPos> VIEW_TICKET =
-            TicketType.create("cys_sat_view", Comparator.comparingLong(ChunkPos::toLong), 40);
+    
 
     private static final Map<UUID, SatelliteSession> SESSIONS = new ConcurrentHashMap<>();
 
@@ -92,7 +90,7 @@ public final class OrbitalCameraManager {
         if (player.distanceToSqr(consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) > 64.0) {
             return false;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!(level.getBlockEntity(consolePos) instanceof OrbitalConsoleBlockEntity)) {
             return false;
         }
@@ -105,23 +103,23 @@ public final class OrbitalCameraManager {
         double rawX = targetX + 0.5;
         double rawZ = targetZ + 0.5;
         int surfaceY = resolveBestSurfaceY(level, targetX, targetY, targetZ, autoY);
-        double rawY = computeRecommendedAltitude(surfaceY, level.getMinBuildHeight(), level.getMaxBuildHeight());
+        double rawY = computeRecommendedAltitude(surfaceY, level.getMinY(), (level.getMaxY() + 1));
 
         double[] clamped = clampToLevel(level, rawX, rawY, rawZ);
 
         ChunkPos consoleChunk = new ChunkPos(consolePos);
         ChunkPos bodyChunk = new ChunkPos(player.blockPosition());
         ServerChunkCache cache = level.getChunkSource();
-        cache.addRegionTicket(ANCHOR_TICKET, consoleChunk, 2, consoleChunk);
+        cache.addTicketWithRadius(ModRegistry.SAT_ANCHOR_TICKET, consoleChunk, 2);
         if (!bodyChunk.equals(consoleChunk)) {
-            cache.addRegionTicket(ANCHOR_TICKET, bodyChunk, 2, bodyChunk);
+            cache.addTicketWithRadius(ModRegistry.SAT_ANCHOR_TICKET, bodyChunk, 2);
         }
 
         ChunkPos viewChunk = new ChunkPos(
                 SectionPos.blockToSectionCoord(Mth.floor(clamped[0])),
                 SectionPos.blockToSectionCoord(Mth.floor(clamped[2]))
         );
-        cache.addRegionTicket(VIEW_TICKET, viewChunk, 1, viewChunk);
+        cache.addTicketWithRadius(ModRegistry.SAT_VIEW_TICKET, viewChunk, 1);
 
         SatelliteSession session = new SatelliteSession(
                 player.getUUID(),
@@ -150,7 +148,7 @@ public final class OrbitalCameraManager {
         if (session == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!level.dimension().equals(session.dimension)) {
             exit(player, true);
             return;
@@ -184,7 +182,7 @@ public final class OrbitalCameraManager {
         );
         if (!newViewChunk.equals(session.lastViewChunk)) {
             session.lastViewChunk = newViewChunk;
-            level.getChunkSource().addRegionTicket(VIEW_TICKET, newViewChunk, 1, newViewChunk);
+            level.getChunkSource().addTicketWithRadius(ModRegistry.SAT_VIEW_TICKET, newViewChunk, 1);
             level.getChunkSource().chunkMap.move(player);
         }
     }
@@ -201,15 +199,15 @@ public final class OrbitalCameraManager {
             return;
         }
 
-        MinecraftServer server = player.getServer();
-        ServerLevel level = server != null ? server.getLevel(removed.dimension) : player.serverLevel();
+        MinecraftServer server = player.level().getServer();
+        ServerLevel level = server != null ? server.getLevel(removed.dimension) : player.level();
         if (level != null) {
             ServerChunkCache cache = level.getChunkSource();
-            cache.removeRegionTicket(ANCHOR_TICKET, removed.consoleChunk, 2, removed.consoleChunk);
+            cache.removeTicketWithRadius(ModRegistry.SAT_ANCHOR_TICKET, removed.consoleChunk, 2);
             if (!removed.playerBodyChunk.equals(removed.consoleChunk)) {
-                cache.removeRegionTicket(ANCHOR_TICKET, removed.playerBodyChunk, 2, removed.playerBodyChunk);
+                cache.removeTicketWithRadius(ModRegistry.SAT_ANCHOR_TICKET, removed.playerBodyChunk, 2);
             }
-            if (player.serverLevel().dimension().equals(removed.dimension)) {
+            if (player.level().dimension().equals(removed.dimension)) {
                 // Immediately restore chunks and tracked entities around player's physical body
                 cache.chunkMap.move(player);
             }
@@ -235,7 +233,7 @@ public final class OrbitalCameraManager {
                 SESSIONS.remove(session.playerId);
                 continue;
             }
-            ServerLevel level = player.serverLevel();
+            ServerLevel level = player.level();
             if (!level.dimension().equals(session.dimension)) {
                 exit(player, true);
                 continue;
@@ -275,7 +273,7 @@ public final class OrbitalCameraManager {
                         SectionPos.blockToSectionCoord(Mth.floor(session.camZ))
                 );
                 session.lastViewChunk = viewChunk;
-                level.getChunkSource().addRegionTicket(VIEW_TICKET, viewChunk, 1, viewChunk);
+                level.getChunkSource().addTicketWithRadius(ModRegistry.SAT_VIEW_TICKET, viewChunk, 1);
                 level.getChunkSource().chunkMap.move(player);
             }
 
@@ -302,7 +300,7 @@ public final class OrbitalCameraManager {
     public static SectionPos getViewSectionPos(EntityAccess entity) {
         if (entity instanceof ServerPlayer sp) {
             SatelliteSession session = SESSIONS.get(sp.getUUID());
-            if (session != null && sp.serverLevel().dimension().equals(session.dimension)) {
+            if (session != null && sp.level().dimension().equals(session.dimension)) {
                 return SectionPos.of(
                         SectionPos.blockToSectionCoord(Mth.floor(session.camX)),
                         SectionPos.blockToSectionCoord(Mth.floor(session.camY)),
@@ -318,7 +316,7 @@ public final class OrbitalCameraManager {
 
     public static int getViewBlockX(ServerPlayer player) {
         SatelliteSession session = SESSIONS.get(player.getUUID());
-        if (session != null && player.serverLevel().dimension().equals(session.dimension)) {
+        if (session != null && player.level().dimension().equals(session.dimension)) {
             return Mth.floor(session.camX);
         }
         if (LaunchCutsceneManager.isStreamingTarget(player)) {
@@ -329,7 +327,7 @@ public final class OrbitalCameraManager {
 
     public static int getViewBlockZ(ServerPlayer player) {
         SatelliteSession session = SESSIONS.get(player.getUUID());
-        if (session != null && player.serverLevel().dimension().equals(session.dimension)) {
+        if (session != null && player.level().dimension().equals(session.dimension)) {
             return Mth.floor(session.camZ);
         }
         if (LaunchCutsceneManager.isStreamingTarget(player)) {
@@ -340,7 +338,7 @@ public final class OrbitalCameraManager {
 
     public static Vec3 getViewPosition(ServerPlayer player) {
         SatelliteSession session = SESSIONS.get(player.getUUID());
-        if (session != null && player.serverLevel().dimension().equals(session.dimension)) {
+        if (session != null && player.level().dimension().equals(session.dimension)) {
             return new Vec3(session.camX, session.camY, session.camZ);
         }
         if (LaunchCutsceneManager.isStreamingTarget(player)) {
@@ -351,7 +349,7 @@ public final class OrbitalCameraManager {
 
     public static double distanceToSqrForBroadcast(ServerPlayer player, Vec3 target) {
         SatelliteSession session = SESSIONS.get(player.getUUID());
-        if (session != null && player.serverLevel().dimension().equals(session.dimension)) {
+        if (session != null && player.level().dimension().equals(session.dimension)) {
             double dx = session.camX - target.x;
             double dy = session.camY - target.y;
             double dz = session.camZ - target.z;
@@ -380,7 +378,7 @@ public final class OrbitalCameraManager {
         WorldBorder border = level.getWorldBorder();
         return clampCameraPos(
                 x, y, z,
-                level.getMinBuildHeight(), level.getMaxBuildHeight(),
+                level.getMinY(), (level.getMaxY() + 1),
                 border.getMinX() + 4.0, border.getMaxX() - 4.0,
                 border.getMinZ() + 4.0, border.getMaxZ() - 4.0
         );

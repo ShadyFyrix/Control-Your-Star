@@ -1,6 +1,7 @@
 package com.lvs.controlyourstar.map;
 
 import com.lvs.controlyourstar.network.S2CLive3DPacket;
+import com.lvs.controlyourstar.registry.ModRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerChunkCache;
@@ -38,8 +39,7 @@ public final class ServerLive3DScanner {
     public static final int MAX_VOXELS = 8192;
     public static final int MAX_ENTITIES = 32;
 
-    private static final TicketType<ChunkPos> LIVE3D_TICKET =
-            TicketType.create("cys_live3d", Comparator.comparingLong(ChunkPos::toLong), 30);
+    
 
     private static final Map<UUID, Long> LAST_SCAN_TICK = new ConcurrentHashMap<>();
 
@@ -68,7 +68,7 @@ public final class ServerLive3DScanner {
                 SectionPos.blockToSectionCoord(centerX),
                 SectionPos.blockToSectionCoord(centerZ)
         );
-        chunkCache.addRegionTicket(LIVE3D_TICKET, centerChunkPos, 2, centerChunkPos);
+        chunkCache.addTicketWithRadius(ModRegistry.LIVE3D_TICKET, centerChunkPos, 2);
 
         int originX = centerX - PATCH_HALF;
         int originZ = centerZ - PATCH_HALF;
@@ -91,8 +91,8 @@ public final class ServerLive3DScanner {
                 ? centerChunk.getHeight(Heightmap.Types.WORLD_SURFACE, centerX & 15, centerZ & 15)
                 : 64;
         boolean isNether = level.dimensionType().hasCeiling();
-        int baseY = isNether ? Mth.clamp(centerSurface, level.getMinBuildHeight() + 12, 112) : centerSurface;
-        int minY = Mth.clamp(baseY - 10, level.getMinBuildHeight(), Math.max(level.getMinBuildHeight(), level.getMaxBuildHeight() - HEIGHT_SPAN));
+        int baseY = isNether ? Mth.clamp(centerSurface, level.getMinY() + 12, 112) : centerSurface;
+        int minY = Mth.clamp(baseY - 10, level.getMinY(), Math.max(level.getMinY(), (level.getMaxY() + 1) - HEIGHT_SPAN));
 
         BlockState[][][] grid = new BlockState[PATCH_SIZE][HEIGHT_SPAN][PATCH_SIZE];
         boolean[][][] solidMask = new boolean[PATCH_SIZE][HEIGHT_SPAN][PATCH_SIZE];
@@ -114,7 +114,7 @@ public final class ServerLive3DScanner {
                     BlockState st = chunk.getBlockState(cursor);
                     if (!st.isAir()) {
                         grid[dx][dy][dz] = st;
-                        solidMask[dx][dy][dz] = st.isSolidRender(level, cursor);
+                        solidMask[dx][dy][dz] = st.isSolidRender();
                     }
                 }
             }

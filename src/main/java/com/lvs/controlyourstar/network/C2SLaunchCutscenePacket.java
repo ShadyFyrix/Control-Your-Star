@@ -3,10 +3,12 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-import java.util.function.Supplier;
+import net.minecraft.server.level.ServerPlayer;
+
 
 public record C2SLaunchCutscenePacket(
         Action action,
@@ -15,7 +17,16 @@ public record C2SLaunchCutscenePacket(
         double x,
         double y,
         double z
-) {
+)  implements CustomPacketPayload {
+    public static final Type<C2SLaunchCutscenePacket> TYPE = ModNetwork.type("c2s_launch_cutscene");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SLaunchCutscenePacket> STREAM_CODEC =
+            ModNetwork.codec(C2SLaunchCutscenePacket::encode, C2SLaunchCutscenePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public enum Action {
         FOCUS,
         START_AFTERMATH,
@@ -54,10 +65,7 @@ public record C2SLaunchCutscenePacket(
         );
     }
 
-    public static void handle(C2SLaunchCutscenePacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            ServerPlayer player = ctx.getSender();
+    public static void handleServer(C2SLaunchCutscenePacket msg, ServerPlayer player) {
             if (player == null) {
                 return;
             }
@@ -66,7 +74,5 @@ public record C2SLaunchCutscenePacket(
                 case START_AFTERMATH -> LaunchCutsceneManager.beginAftermathFromClient(player);
                 case EXIT -> LaunchCutsceneManager.finish(player, true);
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

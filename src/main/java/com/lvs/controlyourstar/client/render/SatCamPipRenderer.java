@@ -50,7 +50,7 @@ public final class SatCamPipRenderer {
         int bz = Mth.floor(wz);
         int maxSurface = Math.max(fallbackY, 64);
         if (mc != null && mc.level != null) {
-            int minBuild = mc.level.getMinBuildHeight();
+            int minBuild = mc.level.getMinY();
             boolean sampled = false;
             int highest = minBuild;
             for (int dx = -8; dx <= 8; dx += 8) {

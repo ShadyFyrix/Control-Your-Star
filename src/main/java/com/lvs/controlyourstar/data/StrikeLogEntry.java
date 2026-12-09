@@ -17,12 +17,12 @@ public record StrikeLogEntry(String skillTitle, int x, int y, int z, String oper
 
     public static StrikeLogEntry fromNbt(CompoundTag tag) {
         return new StrikeLogEntry(
-                tag.getString("Skill"),
-                tag.getInt("X"),
-                tag.getInt("Y"),
-                tag.getInt("Z"),
-                tag.getString("Operator"),
-                tag.getLong("Time")
+                tag.getStringOr("Skill", ""),
+                tag.getIntOr("X", 0),
+                tag.getIntOr("Y", 0),
+                tag.getIntOr("Z", 0),
+                tag.getStringOr("Operator", ""),
+                tag.getLongOr("Time", 0L)
         );
     }
 

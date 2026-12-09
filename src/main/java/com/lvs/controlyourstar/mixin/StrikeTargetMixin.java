@@ -14,13 +14,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "cyou.rimuru.shootingstardemo.mc1201.i11i1ii111", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.lii11i1li", remap = false)
 public final class StrikeTargetMixin {
     @Inject(
             method = "liiillli1l(Lnet/minecraft/server/level/ServerPlayer;DD)Lnet/minecraft/world/phys/Vec3;",
             at = @At("HEAD"),
-            cancellable = true,
-            remap = false
+            cancellable = true
     )
     private static void controlYourStar$overrideTarget(
             ServerPlayer player,
@@ -37,14 +36,14 @@ public final class StrikeTargetMixin {
             return;
         }
 
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         int bx = Mth.floor(override.x());
         int bz = Mth.floor(override.z());
         LevelChunk chunk = level.getChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz));
         Heightmap.Types type = Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
-        int y = Math.min(level.getMaxBuildHeight() - 1, chunk.getHeight(type, bx & 15, bz & 15) + 1);
+        int y = Math.min(level.getMaxY(), chunk.getHeight(type, bx & 15, bz & 15) + 1);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        while (y > level.getMinBuildHeight()) {
+        while (y > level.getMinY()) {
             cursor.set(bx, y - 1, bz);
             if (type.isOpaque().test(chunk.getBlockState(cursor))) {
                 break;

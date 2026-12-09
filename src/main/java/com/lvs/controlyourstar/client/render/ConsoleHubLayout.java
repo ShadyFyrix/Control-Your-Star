@@ -2,7 +2,7 @@ package com.lvs.controlyourstar.client.render;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
@@ -373,8 +373,8 @@ public final class ConsoleHubLayout {
         return closest;
     }
 
-    public static ResourceLocation skillArtTexture(String skillId) {
+    public static Identifier skillArtTexture(String skillId) {
         String safe = (skillId == null || skillId.isBlank()) ? "the_shooting_star" : skillId;
-        return new ResourceLocation(TSS_NAMESPACE, "textures/gui/sprites/skill/stellar_remote/" + safe + ".png");
+        return Identifier.fromNamespaceAndPath(TSS_NAMESPACE, "textures/gui/sprites/skill/stellar_remote/" + safe + ".png");
     }
 }

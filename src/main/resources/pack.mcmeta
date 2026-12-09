@@ -1,6 +1,8 @@
 {
   "pack": {
     "description": "Control Your Star resources",
-    "pack_format": 15
+    "pack_format": 75,
+    "min_format": 75,
+    "max_format": 75
   }
 }

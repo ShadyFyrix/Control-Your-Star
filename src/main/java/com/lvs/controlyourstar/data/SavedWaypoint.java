@@ -37,12 +37,12 @@ public record SavedWaypoint(String name, int x, int y, int z, boolean autoY, Str
 
     public static SavedWaypoint fromNbt(CompoundTag tag) {
         return new SavedWaypoint(
-                tag.getString("Name"),
-                tag.getInt("X"),
-                tag.getInt("Y"),
-                tag.getInt("Z"),
-                !tag.contains("AutoY") || tag.getBoolean("AutoY"),
-                tag.getString("Dim")
+                tag.getStringOr("Name", ""),
+                tag.getIntOr("X", 0),
+                tag.getIntOr("Y", 0),
+                tag.getIntOr("Z", 0),
+                tag.getBooleanOr("AutoY", true),
+                tag.getStringOr("Dim", "minecraft:overworld")
         );
     }
 

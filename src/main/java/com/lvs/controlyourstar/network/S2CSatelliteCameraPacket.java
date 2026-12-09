@@ -3,11 +3,11 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-import java.util.function.Supplier;
+
 
 public record S2CSatelliteCameraPacket(
         boolean active,
@@ -17,7 +17,16 @@ public record S2CSatelliteCameraPacket(
         double camZ,
         int lockedEntityId,
         float zoom
-) {
+)  implements CustomPacketPayload {
+    public static final Type<S2CSatelliteCameraPacket> TYPE = ModNetwork.type("s2c_satellite_camera");
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CSatelliteCameraPacket> STREAM_CODEC =
+            ModNetwork.codec(S2CSatelliteCameraPacket::encode, S2CSatelliteCameraPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public static S2CSatelliteCameraPacket inactive() {
         return new S2CSatelliteCameraPacket(false, BlockPos.ZERO, 0.0, 128.0, 0.0, -1, 1.0f);
     }
@@ -44,9 +53,7 @@ public record S2CSatelliteCameraPacket(
         );
     }
 
-    public static void handle(S2CSatelliteCameraPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleSatelliteCamera(msg)));
-        ctx.setPacketHandled(true);
+    public static void handleClient(S2CSatelliteCameraPacket msg) {
+        ClientPacketHandler.handleSatelliteCamera(msg);
     }
 }

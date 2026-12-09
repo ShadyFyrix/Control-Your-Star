@@ -8,15 +8,15 @@ import com.lvs.controlyourstar.data.SavedWaypoint;
 import com.lvs.controlyourstar.data.StrikeLogEntry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 public record S2CConsoleSyncPacket(
         BlockPos pos,
@@ -42,7 +42,16 @@ public record S2CConsoleSyncPacket(
         List<TssBridge.SkillMetadata> skills,
         int[] cooldowns,
         List<ActiveStrikeDto> activeStrikes
-) {
+)  implements CustomPacketPayload {
+    public static final Type<S2CConsoleSyncPacket> TYPE = ModNetwork.type("s2c_console_sync");
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CConsoleSyncPacket> STREAM_CODEC =
+            ModNetwork.codec(S2CConsoleSyncPacket::encode, S2CConsoleSyncPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public record ActiveStrikeDto(
             String skillTitle,
             int color,
@@ -57,7 +66,7 @@ public record S2CConsoleSyncPacket(
     public static S2CConsoleSyncPacket create(OrbitalConsoleBlockEntity console, ServerPlayer player) {
         List<TssBridge.SkillMetadata> meta = TssBridge.getSkillMetadataList();
         int[] cds = TssBridge.getCooldowns(player, meta);
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         long now = level.getGameTime();
         List<ActiveStrikeDto> active = new ArrayList<>();
         for (TssBridge.ActiveStrike s : TssBridge.getActiveStrikes(level)) {
@@ -286,9 +295,7 @@ public record S2CConsoleSyncPacket(
         );
     }
 
-    public static void handle(S2CConsoleSyncPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientPacketHandler.handleSync(msg)));
-        ctx.setPacketHandled(true);
+    public static void handleClient(S2CConsoleSyncPacket msg) {
+        ClientPacketHandler.handleSync(msg);
     }
 }

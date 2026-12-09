@@ -5,12 +5,23 @@ import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.bridge.TssBridge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
-public record C2SClearCooldownsPacket(BlockPos pos) {
+public record C2SClearCooldownsPacket(BlockPos pos)  implements CustomPacketPayload {
+    public static final Type<C2SClearCooldownsPacket> TYPE = ModNetwork.type("c2s_clear_cooldowns");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SClearCooldownsPacket> STREAM_CODEC =
+            ModNetwork.codec(C2SClearCooldownsPacket::encode, C2SClearCooldownsPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public static void encode(C2SClearCooldownsPacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.pos != null ? msg.pos : BlockPos.ZERO);
     }
@@ -19,10 +30,7 @@ public record C2SClearCooldownsPacket(BlockPos pos) {
         return new C2SClearCooldownsPacket(buf.readBlockPos());
     }
 
-    public static void handle(C2SClearCooldownsPacket msg, Supplier<NetworkEvent.Context> ctxSupplier) {
-        NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> {
-            ServerPlayer player = ctx.getSender();
+    public static void handleServer(C2SClearCooldownsPacket msg, ServerPlayer player) {
             if (player == null) {
                 return;
             }
@@ -40,7 +48,5 @@ public record C2SClearCooldownsPacket(BlockPos pos) {
             if (ok && msg.pos != null && player.level().getBlockEntity(msg.pos) instanceof OrbitalConsoleBlockEntity console) {
                 ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
             }
-        });
-        ctx.setPacketHandled(true);
     }
 }

@@ -1,15 +1,17 @@
 package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.ControlYourStar;
-import cyou.rimuru.rimulib.mc1201.api.NetApi;
-import cyou.rimuru.rimulib.mc1201.net.RimuPacket;
+import cyou.rimuru.rimulib.api.NetApi;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * S2C Ward shield alert transmitted through Rimulib's official {@link NetApi} / {@link RimuPacket} channel.
+ * S2C Ward shield alert transmitted through Rimulib's official {@link NetApi} channel.
  * Strictly common/server safe — never imports client classes.
  */
 public record S2CWardAlertPacket(
@@ -19,13 +21,17 @@ public record S2CWardAlertPacket(
         int targetZ,
         float radius,
         boolean activeShield
-) {
-    public static final RimuPacket<S2CWardAlertPacket> PACKET = NetApi.packet(
-            new ResourceLocation(ControlYourStar.MOD_ID, "ward_alert"),
-            S2CWardAlertPacket.class,
-            S2CWardAlertPacket::write,
-            S2CWardAlertPacket::read
-    );
+) implements CustomPacketPayload {
+    public static final Type<S2CWardAlertPacket> PACKET =
+            new Type<>(Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "ward_alert"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CWardAlertPacket> STREAM_CODEC =
+            StreamCodec.of((buf, msg) -> write(msg, buf), S2CWardAlertPacket::read);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return PACKET;
+    }
 
     public static void write(S2CWardAlertPacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.consolePos);
@@ -48,7 +54,7 @@ public record S2CWardAlertPacket(
     }
 
     public static void registerServer() {
-        NetApi.toClient(PACKET);
+        NetApi.toClient(PACKET, STREAM_CODEC);
     }
 
     public static void sendIfSupported(ServerPlayer player, S2CWardAlertPacket payload) {

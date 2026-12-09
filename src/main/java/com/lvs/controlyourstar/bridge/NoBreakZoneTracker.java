@@ -27,7 +27,7 @@ public final class NoBreakZoneTracker {
         if (level == null) {
             return;
         }
-        String dim = level.dimension().location().toString();
+        String dim = level.dimension().identifier().toString();
         long expires = level.getGameTime() + Math.max(40L, durationTicks);
         registerZone(dim, cx, cz, radius, expires);
     }
@@ -47,7 +47,7 @@ public final class NoBreakZoneTracker {
             return false;
         }
         return isPointProtected(
-                level.dimension().location().toString(),
+                level.dimension().identifier().toString(),
                 level.getGameTime(),
                 cp.getMiddleBlockX() + 0.5,
                 cp.getMiddleBlockZ() + 0.5,
@@ -60,7 +60,7 @@ public final class NoBreakZoneTracker {
             return false;
         }
         return isPointProtected(
-                level.dimension().location().toString(),
+                level.dimension().identifier().toString(),
                 level.getGameTime(),
                 pos.getX() + 0.5,
                 pos.getZ() + 0.5,
@@ -72,7 +72,7 @@ public final class NoBreakZoneTracker {
         if (level == null || chunks == null || chunks.isEmpty()) {
             return false;
         }
-        String dim = level.dimension().location().toString();
+        String dim = level.dimension().identifier().toString();
         long now = level.getGameTime();
         int n = chunks.size();
         int step = Math.max(1, n / 16);
@@ -107,7 +107,7 @@ public final class NoBreakZoneTracker {
         if (level == null || positions == null || positions.isEmpty()) {
             return false;
         }
-        String dim = level.dimension().location().toString();
+        String dim = level.dimension().identifier().toString();
         long now = level.getGameTime();
         int n = positions.size();
         int step = Math.max(1, n / 16);

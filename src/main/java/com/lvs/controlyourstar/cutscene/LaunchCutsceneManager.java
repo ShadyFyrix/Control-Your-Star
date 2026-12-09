@@ -13,7 +13,9 @@ import com.lvs.controlyourstar.network.S2CWardAlertPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import com.lvs.controlyourstar.registry.ModRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -28,7 +30,6 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.entity.EntityAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -48,6 +49,7 @@ public final class LaunchCutsceneManager {
     public static final int CLIENT_PRESS_TIMEOUT_TICKS = PRESS_DURATION_TICKS + 100;
     public static final int AFTERMATH_MAX_TICKS = 40;
     public static final int SESSION_MAX_TOTAL_TICKS = 600;
+    public static final int GRAVITIA_SESSION_MAX_TOTAL_TICKS = 2400;
 
     public static boolean isPlayerCloseupPose(Vec3 camPos, Vec3 playerFeet) {
         if (camPos == null || playerFeet == null) {
@@ -65,13 +67,10 @@ public final class LaunchCutsceneManager {
         return !isOurCutscene && !cutscenesEnabled && (consoleScreenOpen || inSuppressionWindow);
     }
 
-    private static final ResourceLocation SOUND_TSS_PRESS =
-            new ResourceLocation(TssBridge.TSS_NAMESPACE, "star_press");
+    private static final Identifier SOUND_TSS_PRESS =
+            Identifier.fromNamespaceAndPath(TssBridge.TSS_NAMESPACE, "star_press");
 
-    private static final TicketType<ChunkPos> LAUNCH_ANCHOR_TICKET =
-            TicketType.create("cys_launch_anchor", Comparator.comparingLong(ChunkPos::toLong));
-    private static final TicketType<ChunkPos> LAUNCH_PRELOAD_TICKET =
-            TicketType.create("cys_launch_preload", Comparator.comparingLong(ChunkPos::toLong), 120);
+    
 
     private static final Map<UUID, LaunchSession> SESSIONS = new ConcurrentHashMap<>();
 
@@ -105,6 +104,7 @@ public final class LaunchCutsceneManager {
         public final boolean fromDesk;
         public final boolean breakBlocks;
         public final boolean eraseAll;
+        public final boolean isGravitia;
 
         public volatile Phase phase = Phase.PRESS;
         public volatile int phaseTicks = 0;
@@ -137,7 +137,8 @@ public final class LaunchCutsceneManager {
                 boolean confirmGravitia,
                 boolean fromDesk,
                 boolean breakBlocks,
-                boolean eraseAll
+                boolean eraseAll,
+                boolean isGravitia
         ) {
             this.playerId = playerId;
             this.consolePos = consolePos;
@@ -161,6 +162,7 @@ public final class LaunchCutsceneManager {
             this.fromDesk = fromDesk;
             this.breakBlocks = breakBlocks;
             this.eraseAll = eraseAll;
+            this.isGravitia = isGravitia;
             this.focusX = targetX + 0.5;
             this.focusY = targetY + 42.0;
             this.focusZ = targetZ + 0.5;
@@ -177,7 +179,7 @@ public final class LaunchCutsceneManager {
         LaunchSession session = SESSIONS.get(player.getUUID());
         if (session != null && (session.totalTicks > PRESS_DURATION_TICKS + 15 || session.phase == Phase.AFTERMATH)) {
             ControlYourStar.LOGGER.warn("Clearing stale launch session (phase={}, totalTicks={}) on console interact for {}",
-                    session.phase, session.totalTicks, player.getGameProfile().getName());
+                    session.phase, session.totalTicks, player.getScoreboardName());
             finish(player, true);
             return true;
         }
@@ -195,20 +197,21 @@ public final class LaunchCutsceneManager {
         if (player == null || console == null || player.hasDisconnected() || !player.isAlive()) {
             return false;
         }
-        if (player.getServer() != null && !player.getServer().isRunning()) {
+        if (player.level().getServer() != null && !player.level().getServer().isRunning()) {
             return false;
         }
         LaunchSession existing = SESSIONS.get(player.getUUID());
         if (existing != null) {
-            if (existing.totalTicks > 300) {
+            int staleThreshold = existing.isGravitia ? 2200 : 300;
+            if (existing.totalTicks > staleThreshold) {
                 ControlYourStar.LOGGER.warn("Replacing stale launch session ({} ticks) for {}",
-                        existing.totalTicks, player.getGameProfile().getName());
+                        existing.totalTicks, player.getScoreboardName());
                 finish(player, false);
             } else {
                 ControlYourStar.LOGGER.warn("Launch ignored: session already active (phase={}, ticks={}) for {}",
-                        existing.phase, existing.totalTicks, player.getGameProfile().getName());
+                        existing.phase, existing.totalTicks, player.getScoreboardName());
                 ControlYourStar.RIMU_MOD.log().warn("Launch ignored: session already active for {}",
-                        player.getGameProfile().getName());
+                        player.getScoreboardName());
                 ModNetwork.sendToPlayer(player, new S2CConsoleFeedbackPacket(
                         false, "message.control_your_star.already_active", existing.skillTitle, 0));
                 return false;
@@ -217,14 +220,14 @@ public final class LaunchCutsceneManager {
 
         if (!console.canOperate(player)) {
             ControlYourStar.LOGGER.info("Launch rejected for {} at {}: missing Stellar Remote",
-                    player.getGameProfile().getName(), console.getBlockPos());
+                    player.getScoreboardName(), console.getBlockPos());
             ModNetwork.sendToPlayer(player, new S2CConsoleFeedbackPacket(
                     false, "message.control_your_star.missing_remote", "", 0));
             return false;
         }
         if (!console.isArmed()) {
             ControlYourStar.LOGGER.info("Launch rejected for {} at {}: safety interlock SAFE",
-                    player.getGameProfile().getName(), console.getBlockPos());
+                    player.getScoreboardName(), console.getBlockPos());
             ModNetwork.sendToPlayer(player, new S2CConsoleFeedbackPacket(
                     false, "message.control_your_star.not_armed", "", 0));
             return false;
@@ -235,7 +238,7 @@ public final class LaunchCutsceneManager {
             int gravIdx = TssBridge.findGravitiaSkillIndex();
             if (gravIdx < 0) {
                 ControlYourStar.LOGGER.warn("Launch rejected for {}: Gravitia skill not found",
-                        player.getGameProfile().getName());
+                        player.getScoreboardName());
                 ModNetwork.sendToPlayer(player, new S2CConsoleFeedbackPacket(
                         false, "message.control_your_star.invalid_skill", "", 0));
                 return false;
@@ -254,7 +257,7 @@ public final class LaunchCutsceneManager {
         );
         if (!precheck.success()) {
             ControlYourStar.LOGGER.info("Launch precheck rejected for {} (skill={}) at ({}, {}, {}): {} [{}]",
-                    player.getGameProfile().getName(), launchSkillIndex,
+                    player.getScoreboardName(), launchSkillIndex,
                     console.getTargetX(), console.getTargetY(), console.getTargetZ(),
                     precheck.messageKey(), precheck.arg());
             ModNetwork.sendToPlayer(player, new S2CConsoleFeedbackPacket(
@@ -266,13 +269,14 @@ public final class LaunchCutsceneManager {
             OrbitalCameraManager.exit(player, true);
         }
 
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos cPos = console.getBlockPos().immutable();
         int tx = console.getTargetX();
         int tz = console.getTargetZ();
         int resolvedY = resolveSurfaceY(level, tx, console.getTargetY(), tz, console.isAutoSurfaceY());
 
         var skill = TssBridge.getSkill(launchSkillIndex);
+        boolean isGravitia = forceGravitia || (skill != null && "gravitia".equalsIgnoreCase(skill.id()));
         int skillColor = forceGravitia
                 ? (skill != null ? skill.color() : 0xA855F7)
                 : (console.getColor() != 0 ? console.getColor() : (skill != null ? skill.color() : 0x38BDF8));
@@ -297,7 +301,7 @@ public final class LaunchCutsceneManager {
 
         if (!playCutscene) {
             ControlYourStar.LOGGER.info("Executing instant orbital strike ({}) at ({}, {}, {}) for {}",
-                    skillTitle, tx, resolvedY, tz, player.getGameProfile().getName());
+                    skillTitle, tx, resolvedY, tz, player.getScoreboardName());
             TssBridge.FireResult result = TssBridge.fireRemoteStrike(
                     player,
                     cPos,
@@ -319,7 +323,7 @@ public final class LaunchCutsceneManager {
             ModNetwork.sendToPlayer(player, new S2CConsoleFeedbackPacket(
                     result.success(), result.messageKey(), result.arg(), result.durationTicks()));
             if (result.success()) {
-                console.addStrikeLog(result.arg(), tx, resolvedY, tz, player.getGameProfile().getName());
+                console.addStrikeLog(result.arg(), tx, resolvedY, tz, player.getScoreboardName());
                 ServerMapScanner.handleTileRequest(player, tx, tz, 1, true);
             }
             ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
@@ -331,11 +335,13 @@ public final class LaunchCutsceneManager {
         ChunkPos targetChunk = new ChunkPos(SectionPos.blockToSectionCoord(tx), SectionPos.blockToSectionCoord(tz));
 
         ServerChunkCache cache = level.getChunkSource();
-        cache.addRegionTicket(LAUNCH_ANCHOR_TICKET, consoleChunk, 2, consoleChunk);
+        cache.addTicketWithRadius(ModRegistry.LAUNCH_ANCHOR_TICKET, consoleChunk, 2);
         if (!bodyChunk.equals(consoleChunk)) {
-            cache.addRegionTicket(LAUNCH_ANCHOR_TICKET, bodyChunk, 2, bodyChunk);
+            cache.addTicketWithRadius(ModRegistry.LAUNCH_ANCHOR_TICKET, bodyChunk, 2);
         }
-        cache.addRegionTicket(LAUNCH_PRELOAD_TICKET, targetChunk, 2, targetChunk);
+        if (!isGravitia) {
+            cache.addTicketWithRadius(ModRegistry.LAUNCH_PRELOAD_TICKET, targetChunk, 2);
+        }
 
         LaunchSession session = new LaunchSession(
                 player.getUUID(),
@@ -359,12 +365,13 @@ public final class LaunchCutsceneManager {
                 confirmGravitia,
                 fromDesk,
                 breakBlocks,
-                eraseAll
+                eraseAll,
+                isGravitia
         );
         SESSIONS.put(player.getUUID(), session);
 
         ControlYourStar.LOGGER.info("Starting launch PRESS sequence ({}) at ({}, {}, {}) for {} (fromDesk={})",
-                skillTitle, tx, resolvedY, tz, player.getGameProfile().getName(), fromDesk);
+                skillTitle, tx, resolvedY, tz, player.getScoreboardName(), fromDesk);
         ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.press(
                 cPos, tx, resolvedY, tz, skillTitle, skillColor, fromDesk));
         return true;
@@ -378,7 +385,7 @@ public final class LaunchCutsceneManager {
         if (session == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!level.dimension().equals(session.dimension)) {
             finish(player, true);
             return;
@@ -386,7 +393,7 @@ public final class LaunchCutsceneManager {
 
         double[] clamped = OrbitalCameraManager.clampCameraPos(
                 x, y, z,
-                level.getMinBuildHeight(), level.getMaxBuildHeight(),
+                level.getMinY(), (level.getMaxY() + 1),
                 level.getWorldBorder().getMinX() + 4.0, level.getWorldBorder().getMaxX() - 4.0,
                 level.getWorldBorder().getMinZ() + 4.0, level.getWorldBorder().getMaxZ() - 4.0
         );
@@ -405,7 +412,7 @@ public final class LaunchCutsceneManager {
         if (session == null || session.phase != Phase.STRIKE_LIVE) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!level.dimension().equals(session.dimension)) {
             finish(player, true);
             return;
@@ -433,18 +440,18 @@ public final class LaunchCutsceneManager {
         }
         if (removed.phase == Phase.PRESS) {
             ControlYourStar.LOGGER.warn("Launch PRESS session aborted before firing (phaseTicks={}/{}, notifyClient={}) for {}",
-                    removed.phaseTicks, PRESS_DURATION_TICKS, notifyClient, player.getGameProfile().getName());
+                    removed.phaseTicks, PRESS_DURATION_TICKS, notifyClient, player.getScoreboardName());
         }
 
-        MinecraftServer server = player.getServer();
-        ServerLevel level = server != null ? server.getLevel(removed.dimension) : player.serverLevel();
+        MinecraftServer server = player.level().getServer();
+        ServerLevel level = server != null ? server.getLevel(removed.dimension) : player.level();
         if (level != null) {
             ServerChunkCache cache = level.getChunkSource();
-            cache.removeRegionTicket(LAUNCH_ANCHOR_TICKET, removed.consoleChunk, 2, removed.consoleChunk);
+            cache.removeTicketWithRadius(ModRegistry.LAUNCH_ANCHOR_TICKET, removed.consoleChunk, 2);
             if (!removed.playerBodyChunk.equals(removed.consoleChunk)) {
-                cache.removeRegionTicket(LAUNCH_ANCHOR_TICKET, removed.playerBodyChunk, 2, removed.playerBodyChunk);
+                cache.removeTicketWithRadius(ModRegistry.LAUNCH_ANCHOR_TICKET, removed.playerBodyChunk, 2);
             }
-            if (player.serverLevel().dimension().equals(removed.dimension)) {
+            if (player.level().dimension().equals(removed.dimension)) {
                 cache.chunkMap.move(player);
                 ServerMapScanner.handleTileRequest(player, removed.targetX, removed.targetZ, 1, true);
             }
@@ -470,9 +477,9 @@ public final class LaunchCutsceneManager {
                     ServerLevel level = server.getLevel(session.dimension);
                     if (level != null) {
                         ServerChunkCache cache = level.getChunkSource();
-                        cache.removeRegionTicket(LAUNCH_ANCHOR_TICKET, session.consoleChunk, 2, session.consoleChunk);
+                        cache.removeTicketWithRadius(ModRegistry.LAUNCH_ANCHOR_TICKET, session.consoleChunk, 2);
                         if (!session.playerBodyChunk.equals(session.consoleChunk)) {
-                            cache.removeRegionTicket(LAUNCH_ANCHOR_TICKET, session.playerBodyChunk, 2, session.playerBodyChunk);
+                            cache.removeTicketWithRadius(ModRegistry.LAUNCH_ANCHOR_TICKET, session.playerBodyChunk, 2);
                         }
                     }
                 }
@@ -496,7 +503,7 @@ public final class LaunchCutsceneManager {
                 SESSIONS.remove(session.playerId);
                 continue;
             }
-            ServerLevel level = player.serverLevel();
+            ServerLevel level = player.level();
             if (!level.dimension().equals(session.dimension)) {
                 finish(player, true);
                 continue;
@@ -508,9 +515,9 @@ public final class LaunchCutsceneManager {
 
             session.phaseTicks++;
             session.totalTicks++;
-            if (session.totalTicks >= SESSION_MAX_TOTAL_TICKS) {
-                ControlYourStar.LOGGER.warn("Launch session watchdog expired after {} ticks (phase={}) for {}; cleaning up",
-                        session.totalTicks, session.phase, player.getGameProfile().getName());
+            if (session.totalTicks >= computeSessionWatchdogTicks(session.isGravitia)) {
+                ControlYourStar.LOGGER.warn("Launch session watchdog expired after {} ticks (phase={}, gravitia={}) for {}; cleaning up",
+                        session.totalTicks, session.phase, session.isGravitia, player.getScoreboardName());
                 finish(player, true);
                 continue;
             }
@@ -522,25 +529,37 @@ public final class LaunchCutsceneManager {
                     }
                 }
                 case STRIKE_LIVE -> {
-                    if (session.phaseTicks % 15 == 0) {
-                        level.getChunkSource().addRegionTicket(LAUNCH_PRELOAD_TICKET, session.targetChunk, 2, session.targetChunk);
+                    if (!session.isGravitia && session.phaseTicks % 15 == 0) {
+                        level.getChunkSource().addTicketWithRadius(ModRegistry.LAUNCH_PRELOAD_TICKET, session.targetChunk, 2);
                     }
                     if (session.streamingTarget && session.phaseTicks % 10 == 0) {
                         level.getChunkSource().chunkMap.move(player);
                     }
 
                     boolean active = TssBridge.isStrikeActive(session.skillIndex, player.getUUID());
-                    if (session.phaseTicks >= 25 && (!active || session.phaseTicks >= Math.max(100, session.estDurationTicks + 25))) {
+                    int minGrace = session.isGravitia ? 60 : 25;
+                    int maxStrikeTicks = session.isGravitia
+                            ? Math.max(2200, session.estDurationTicks + 40)
+                            : Math.max(100, session.estDurationTicks + 25);
+                    if (session.phaseTicks >= minGrace && (!active || session.phaseTicks >= maxStrikeTicks)) {
                         session.phase = Phase.AFTERMATH;
                         session.phaseTicks = 0;
-                        session.streamingTarget = true;
-                        session.focusX = session.targetX + 0.5;
-                        session.focusY = session.targetY + 42.0;
-                        session.focusZ = session.targetZ + 0.5;
-                        level.getChunkSource().addRegionTicket(LAUNCH_PRELOAD_TICKET, session.targetChunk, 2, session.targetChunk);
-                        level.getChunkSource().chunkMap.move(player);
-                        // Pre-push fresh 1:1 zoomed crater radar map before pulling out of the console monitor
-                        ServerMapScanner.handleTileRequest(player, session.targetX, session.targetZ, 1, true);
+                        if (session.isGravitia) {
+                            session.streamingTarget = false;
+                            session.focusX = session.consolePos.getX() + 0.5;
+                            session.focusY = session.consolePos.getY() + 1.0;
+                            session.focusZ = session.consolePos.getZ() + 0.5;
+                            level.getChunkSource().chunkMap.move(player);
+                        } else {
+                            session.streamingTarget = true;
+                            session.focusX = session.targetX + 0.5;
+                            session.focusY = session.targetY + 42.0;
+                            session.focusZ = session.targetZ + 0.5;
+                            level.getChunkSource().addTicketWithRadius(ModRegistry.LAUNCH_PRELOAD_TICKET, session.targetChunk, 2);
+                            level.getChunkSource().chunkMap.move(player);
+                            // Pre-push fresh 1:1 zoomed crater radar map before pulling out of the console monitor
+                            ServerMapScanner.handleTileRequest(player, session.targetX, session.targetZ, 1, true);
+                        }
                         ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.aftermath(
                                 session.consolePos, session.targetX, session.targetY, session.targetZ,
                                 session.skillTitle, session.color, session.fromDesk));
@@ -588,7 +607,7 @@ public final class LaunchCutsceneManager {
 
         if (!result.success()) {
             ControlYourStar.LOGGER.warn("Launch PRESS strike failed for {} at ({}, {}, {}): {} [{}]",
-                    player.getGameProfile().getName(), session.targetX, session.targetY, session.targetZ,
+                    player.getScoreboardName(), session.targetX, session.targetY, session.targetZ,
                     result.messageKey(), result.arg());
             ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
             finish(player, true);
@@ -596,24 +615,32 @@ public final class LaunchCutsceneManager {
         }
 
         ControlYourStar.LOGGER.info("Launch strike live ({}) at ({}, {}, {}) for {}",
-                result.arg(), session.targetX, session.targetY, session.targetZ, player.getGameProfile().getName());
+                result.arg(), session.targetX, session.targetY, session.targetZ, player.getScoreboardName());
 
         console.addStrikeLog(
                 result.arg(),
                 session.targetX,
                 session.targetY,
                 session.targetZ,
-                player.getGameProfile().getName()
+                player.getScoreboardName()
         );
         ModNetwork.sendToPlayer(player, S2CConsoleSyncPacket.create(console, player));
 
         session.estDurationTicks = Math.max(40, result.durationTicks());
         session.phase = Phase.STRIKE_LIVE;
         session.phaseTicks = 0;
-        session.streamingTarget = true;
-        session.focusX = session.targetX + 0.5;
-        session.focusY = session.targetY + 42.0;
-        session.focusZ = session.targetZ + 0.5;
+        if (session.isGravitia) {
+            // Gravitia's cinematic orbits the player's own position; keep chunks centered on the player.
+            session.streamingTarget = false;
+            session.focusX = session.consolePos.getX() + 0.5;
+            session.focusY = session.consolePos.getY() + 1.0;
+            session.focusZ = session.consolePos.getZ() + 0.5;
+        } else {
+            session.streamingTarget = true;
+            session.focusX = session.targetX + 0.5;
+            session.focusY = session.targetY + 42.0;
+            session.focusZ = session.targetZ + 0.5;
+        }
         level.getChunkSource().chunkMap.move(player);
 
         ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.strikeLive(
@@ -652,13 +679,13 @@ public final class LaunchCutsceneManager {
             return false;
         }
         LaunchSession s = SESSIONS.get(player.getUUID());
-        return s != null && s.streamingTarget && player.serverLevel().dimension().equals(s.dimension);
+        return s != null && s.streamingTarget && player.level().dimension().equals(s.dimension);
     }
 
     public static SectionPos getViewSectionPos(EntityAccess entity) {
         if (entity instanceof ServerPlayer sp) {
             LaunchSession s = SESSIONS.get(sp.getUUID());
-            if (s != null && s.streamingTarget && sp.serverLevel().dimension().equals(s.dimension)) {
+            if (s != null && s.streamingTarget && sp.level().dimension().equals(s.dimension)) {
                 return SectionPos.of(
                         SectionPos.blockToSectionCoord(Mth.floor(s.focusX)),
                         SectionPos.blockToSectionCoord(Mth.floor(s.focusY)),
@@ -671,7 +698,7 @@ public final class LaunchCutsceneManager {
 
     public static int getViewBlockX(ServerPlayer player) {
         LaunchSession s = SESSIONS.get(player.getUUID());
-        if (s != null && s.streamingTarget && player.serverLevel().dimension().equals(s.dimension)) {
+        if (s != null && s.streamingTarget && player.level().dimension().equals(s.dimension)) {
             return Mth.floor(s.focusX);
         }
         return player.getBlockX();
@@ -679,7 +706,7 @@ public final class LaunchCutsceneManager {
 
     public static int getViewBlockZ(ServerPlayer player) {
         LaunchSession s = SESSIONS.get(player.getUUID());
-        if (s != null && s.streamingTarget && player.serverLevel().dimension().equals(s.dimension)) {
+        if (s != null && s.streamingTarget && player.level().dimension().equals(s.dimension)) {
             return Mth.floor(s.focusZ);
         }
         return player.getBlockZ();
@@ -687,7 +714,7 @@ public final class LaunchCutsceneManager {
 
     public static Vec3 getViewPosition(ServerPlayer player) {
         LaunchSession s = SESSIONS.get(player.getUUID());
-        if (s != null && s.streamingTarget && player.serverLevel().dimension().equals(s.dimension)) {
+        if (s != null && s.streamingTarget && player.level().dimension().equals(s.dimension)) {
             return new Vec3(s.focusX, s.focusY, s.focusZ);
         }
         return player.position();
@@ -695,12 +722,24 @@ public final class LaunchCutsceneManager {
 
     // ---- Pure Helpers (tested via JUnit 5) ----
 
+    public static int computeSessionWatchdogTicks(boolean isGravitia) {
+        return isGravitia ? GRAVITIA_SESSION_MAX_TOTAL_TICKS : SESSION_MAX_TOTAL_TICKS;
+    }
+
+    public static int computeStrikeLiveHardLimitTicks(int estimatedTicks, boolean isGravitia) {
+        return isGravitia ? Math.max(2200, estimatedTicks + 80) : Math.max(180, estimatedTicks + 80);
+    }
+
     public static boolean isClientPressTimedOut(int phaseTicks) {
         return phaseTicks > CLIENT_PRESS_TIMEOUT_TICKS;
     }
 
     public static boolean isClientStrikeLiveTimedOut(int phaseTicks, int estimatedTicks) {
-        return phaseTicks > Math.max(180, estimatedTicks + 80);
+        return isClientStrikeLiveTimedOut(phaseTicks, estimatedTicks, false);
+    }
+
+    public static boolean isClientStrikeLiveTimedOut(int phaseTicks, int estimatedTicks, boolean isGravitia) {
+        return phaseTicks > computeStrikeLiveHardLimitTicks(estimatedTicks, isGravitia);
     }
 
     public static float computeButtonPressProgress(float tickInPress) {

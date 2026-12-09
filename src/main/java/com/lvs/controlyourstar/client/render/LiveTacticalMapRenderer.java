@@ -10,7 +10,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -40,7 +40,7 @@ import java.util.Set;
  * only when dirty.
  */
 public final class LiveTacticalMapRenderer {
-    public static final ResourceLocation TEXTURE_ID = new ResourceLocation(ControlYourStar.MOD_ID, "live_tactical_map");
+    public static final Identifier TEXTURE_ID = Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "live_tactical_map");
 
     public static final int MAP_W = 328;
     public static final int MAP_H = 218;
@@ -370,8 +370,8 @@ public final class LiveTacticalMapRenderer {
     ) {
         int baseX = chunk.getPos().getMinBlockX();
         int baseZ = chunk.getPos().getMinBlockZ();
-        int minY = level.getMinBuildHeight();
-        int maxY = level.getMaxBuildHeight() - 1;
+        int minY = level.getMinY();
+        int maxY = level.getMaxY();
         boolean hasCeiling = level.dimensionType().hasCeiling();
 
         for (int lx = 0; lx < 16; lx++) {
@@ -443,12 +443,7 @@ public final class LiveTacticalMapRenderer {
                         else brightness = MapColor.Brightness.NORMAL;
                     }
 
-                    // MC's MapColor.calculateRGBColor returns little-endian ABGR; convert to ARGB 0xFFRRGGBB
-                    int mcAbgr = mc.calculateRGBColor(brightness);
-                    int r = mcAbgr & 0xFF;
-                    int g = (mcAbgr >> 8) & 0xFF;
-                    int b = (mcAbgr >> 16) & 0xFF;
-                    argb = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    argb = 0xFF000000 | (mc.calculateARGBColor(brightness) & 0x00FFFFFF);
                 }
 
                 prevRowHeights[lx] = y;
@@ -462,7 +457,7 @@ public final class LiveTacticalMapRenderer {
 
     private static void rasterize(Minecraft mc) {
         if (texture == null) {
-            texture = new DynamicTexture(MAP_W, MAP_H, false);
+            texture = new DynamicTexture("cys_tactical_map", MAP_W, MAP_H, false);
         }
         if (!textureRegistered) {
             textureRegistered = true;
@@ -530,12 +525,7 @@ public final class LiveTacticalMapRenderer {
                     }
                 }
 
-                // NativeImage.setPixelRGBA takes ABGR on little-endian
-                int a = (argb >>> 24) & 0xFF;
-                int r = (argb >>> 16) & 0xFF;
-                int g = (argb >>> 8) & 0xFF;
-                int b = argb & 0xFF;
-                img.setPixelRGBA(px, py, (a << 24) | (b << 16) | (g << 8) | r);
+                img.setPixel(px, py, argb);
             }
         }
 

@@ -3,25 +3,29 @@ package com.lvs.controlyourstar.client.render;
 import com.lvs.controlyourstar.ControlYourStar;
 import com.lvs.controlyourstar.map.ServerLive3DScanner;
 import com.lvs.controlyourstar.network.S2CLive3DPacket;
+import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.PerspectiveProjectionMatrixBuffer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -36,11 +40,9 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.model.data.ModelData;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.joml.Vector4f;
-import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,10 +57,10 @@ import java.util.Set;
 public final class Console3DFeedRenderer {
     public static final int FBO_W = 656;
     public static final int FBO_H = 436;
-    public static final ResourceLocation TEXTURE_ID =
-            new ResourceLocation(ControlYourStar.MOD_ID, "live_3d_feed");
-    private static final ResourceLocation WHITE_TEX =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/misc/white.png");
+    public static final Identifier TEXTURE_ID =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "live_3d_feed");
+    private static final Identifier WHITE_TEX =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/misc/white.png");
 
     private record Voxel(int dx, int dy, int dz, BlockState state) {
     }
@@ -76,8 +78,9 @@ public final class Console3DFeedRenderer {
     }
 
     private static final long LOCAL_REFRESH_INTERVAL_MS = 250L;
-    private static final BufferBuilder SHARED_BUFFER = new BufferBuilder(262144);
+    private static final ByteBufferBuilder SHARED_BUFFER = new ByteBufferBuilder(262144);
     private static final MultiBufferSource.BufferSource IMMEDIATE_SOURCE = MultiBufferSource.immediate(SHARED_BUFFER);
+    private static PerspectiveProjectionMatrixBuffer projBuffer;
     private static final Set<Block> LOGGED_RENDER_FAILURES = new HashSet<>();
 
     private static TextureTarget fbo;
@@ -356,23 +359,24 @@ public final class Console3DFeedRenderer {
         }
 
         dirty = false;
-        float prevFogStart = RenderSystem.getShaderFogStart();
-        float prevFogEnd = RenderSystem.getShaderFogEnd();
         RenderSystem.backupProjectionMatrix();
-        PoseStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.pushPose();
+        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+        mvStack.pushMatrix();
+        GpuTextureView prevColor = RenderSystem.outputColorTextureOverride;
+        GpuTextureView prevDepth = RenderSystem.outputDepthTextureOverride;
 
         try {
-            fbo.bindWrite(true);
-            RenderSystem.clearColor(0.11f, 0.16f, 0.24f, 1.0f);
-            RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(true);
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            RenderSystem.setShaderFogStart(240.0f);
-            RenderSystem.setShaderFogEnd(480.0f);
+            if (projBuffer == null) {
+                projBuffer = new PerspectiveProjectionMatrixBuffer("cys_live_3d_feed");
+            }
+            if (fbo.getDepthTexture() != null) {
+                RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
+                        fbo.getColorTexture(), 0xFF1C293D, fbo.getDepthTexture(), 1.0);
+            } else {
+                RenderSystem.getDevice().createCommandEncoder().clearColorTexture(fbo.getColorTexture(), 0xFF1C293D);
+            }
+            RenderSystem.outputColorTextureOverride = fbo.getColorTextureView();
+            RenderSystem.outputDepthTextureOverride = fbo.getDepthTextureView();
 
             float focusY = (snap.baseY - snap.minY) + 0.5f;
             float invZoom = 1.0f / Math.max(0.95f, zoom);
@@ -397,13 +401,9 @@ public final class Console3DFeedRenderer {
             VIEW_PROJ.invert(INV_VIEW_PROJ);
             hasMatrix = true;
 
-            RenderSystem.setProjectionMatrix(proj, VertexSorting.DISTANCE_TO_ORIGIN);
-            mvStack.setIdentity();
-            mvStack.mulPoseMatrix(view);
-            RenderSystem.applyModelViewMatrix();
-
-            mc.gameRenderer.lightTexture().turnOnLightLayer();
-            Lighting.setupFor3DItems();
+            RenderSystem.setProjectionMatrix(projBuffer.getBuffer(proj), ProjectionType.PERSPECTIVE);
+            mvStack.identity();
+            mvStack.mul(view);
 
             BlockRenderDispatcher dispatcher = mc.getBlockRenderer();
             PoseStack blockPose = new PoseStack();
@@ -418,7 +418,7 @@ public final class Console3DFeedRenderer {
                         int fluidCol = st.getFluidState().is(FluidTags.LAVA) ? 0xEEFF6A00 : 0xCC3F76E4;
                         emitTopQuad(
                                 blockPose,
-                                IMMEDIATE_SOURCE.getBuffer(RenderType.entityTranslucent(WHITE_TEX)),
+                                IMMEDIATE_SOURCE.getBuffer(RenderTypes.entityTranslucent(WHITE_TEX)),
                                 v.dx, v.dy + 0.88f, v.dz,
                                 fluidCol
                         );
@@ -436,9 +436,7 @@ public final class Console3DFeedRenderer {
                             blockPose,
                             IMMEDIATE_SOURCE,
                             LightTexture.FULL_BRIGHT,
-                            OverlayTexture.NO_OVERLAY,
-                            ModelData.EMPTY,
-                            null
+                            OverlayTexture.NO_OVERLAY
                     );
                 } catch (Throwable blockErr) {
                     if (LOGGED_RENDER_FAILURES.add(st.getBlock())) {
@@ -452,7 +450,7 @@ public final class Console3DFeedRenderer {
             // Render live entities inside the patch as bright 3D holographic telemetry beacons
             int originX = snap.centerX - ServerLive3DScanner.PATCH_HALF;
             int originZ = snap.centerZ - ServerLive3DScanner.PATCH_HALF;
-            VertexConsumer beaconVc = IMMEDIATE_SOURCE.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+            VertexConsumer beaconVc = IMMEDIATE_SOURCE.getBuffer(RenderTypes.entityTranslucent(WHITE_TEX));
             for (S2CLive3DPacket.EntityEntry e : snap.entities) {
                 float ex = e.x() - originX;
                 float ey = e.y() - snap.minY;
@@ -474,14 +472,10 @@ public final class Console3DFeedRenderer {
         } catch (Throwable t) {
             ControlYourStar.LOGGER.error("Console3DFeedRenderer FBO render failed", t);
         } finally {
-            mc.gameRenderer.lightTexture().turnOffLightLayer();
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            mvStack.popPose();
-            RenderSystem.applyModelViewMatrix();
+            RenderSystem.outputColorTextureOverride = prevColor;
+            RenderSystem.outputDepthTextureOverride = prevDepth;
+            mvStack.popMatrix();
             RenderSystem.restoreProjectionMatrix();
-            RenderSystem.setShaderFogStart(prevFogStart);
-            RenderSystem.setShaderFogEnd(prevFogEnd);
-            mc.getMainRenderTarget().bindWrite(true);
         }
     }
 
@@ -517,8 +511,8 @@ public final class Console3DFeedRenderer {
 
         int centerSurface = centerChunk.getHeight(Heightmap.Types.WORLD_SURFACE, centerX & 15, centerZ & 15);
         boolean isNether = level.dimensionType().hasCeiling();
-        int baseY = isNether ? Mth.clamp(centerSurface, level.getMinBuildHeight() + 12, 112) : centerSurface;
-        int minY = Mth.clamp(baseY - 10, level.getMinBuildHeight(), Math.max(level.getMinBuildHeight(), level.getMaxBuildHeight() - heightSpan));
+        int baseY = isNether ? Mth.clamp(centerSurface, level.getMinY() + 12, 112) : centerSurface;
+        int minY = Mth.clamp(baseY - 10, level.getMinY(), Math.max(level.getMinY(), level.getMaxY() + 1 - heightSpan));
 
         BlockState[][][] grid = new BlockState[size][heightSpan][size];
         boolean[][][] solidMask = new boolean[size][heightSpan][size];
@@ -540,7 +534,7 @@ public final class Console3DFeedRenderer {
                     BlockState st = chunk.getBlockState(cursor);
                     if (!st.isAir()) {
                         grid[dx][dy][dz] = st;
-                        solidMask[dx][dy][dz] = st.isSolidRender(level, cursor);
+                        solidMask[dx][dy][dz] = st.isSolidRender();
                     }
                 }
             }
@@ -633,26 +627,24 @@ public final class Console3DFeedRenderer {
 
     private static void ensureFboInitialized(Minecraft mc) {
         if (fbo == null) {
-            fbo = new TextureTarget(FBO_W, FBO_H, true, Minecraft.ON_OSX);
-            fbo.setFilterMode(GL11.GL_LINEAR);
+            fbo = new TextureTarget("cys_live_3d_feed", FBO_W, FBO_H, true);
         }
         if (!textureRegistered) {
             textureRegistered = true;
             mc.getTextureManager().register(TEXTURE_ID, new AbstractTexture() {
                 @Override
-                public int getId() {
-                    return fbo != null ? fbo.getColorTextureId() : -1;
+                public GpuTexture getTexture() {
+                    return fbo != null ? fbo.getColorTexture() : null;
                 }
 
                 @Override
-                public void bind() {
-                    if (fbo != null) {
-                        fbo.bindRead();
-                    }
+                public GpuTextureView getTextureView() {
+                    return fbo != null ? fbo.getColorTextureView() : null;
                 }
 
                 @Override
-                public void load(ResourceManager resourceManager) {
+                public GpuSampler getSampler() {
+                    return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
                 }
 
                 @Override
@@ -665,21 +657,19 @@ public final class Console3DFeedRenderer {
     private static void emitTopQuad(PoseStack poseStack, VertexConsumer vc, float x, float y, float z, int argb) {
         PoseStack.Pose pose = poseStack.last();
         Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
         int a = (argb >>> 24) & 0xFF;
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
-        vc.vertex(m, x, y, z + 1f).color(r, g, b, a).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, x + 1f, y, z + 1f).color(r, g, b, a).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, x + 1f, y, z).color(r, g, b, a).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, x, y, z).color(r, g, b, a).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
+        vc.addVertex(m, x, y, z + 1f).setColor(r, g, b, a).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, x + 1f, y, z + 1f).setColor(r, g, b, a).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, x + 1f, y, z).setColor(r, g, b, a).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, x, y, z).setColor(r, g, b, a).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 
     private static void emitMarkerColumn(PoseStack poseStack, VertexConsumer vc, float cx, float y0, float cz, int argb) {
         PoseStack.Pose pose = poseStack.last();
         Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
@@ -687,20 +677,20 @@ public final class Console3DFeedRenderer {
         float y1 = y0 + 2.6f;
 
         // Vertical glowing core + top cap diamond
-        vc.vertex(m, cx - w, y0, cz).color(r, g, b, 235).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
-        vc.vertex(m, cx + w, y0, cz).color(r, g, b, 235).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
-        vc.vertex(m, cx + w, y1, cz).color(r, g, b, 235).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
-        vc.vertex(m, cx - w, y1, cz).color(r, g, b, 235).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
+        vc.addVertex(m, cx - w, y0, cz).setColor(r, g, b, 235).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
+        vc.addVertex(m, cx + w, y0, cz).setColor(r, g, b, 235).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
+        vc.addVertex(m, cx + w, y1, cz).setColor(r, g, b, 235).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
+        vc.addVertex(m, cx - w, y1, cz).setColor(r, g, b, 235).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
 
-        vc.vertex(m, cx, y0, cz - w).color(r, g, b, 235).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
-        vc.vertex(m, cx, y0, cz + w).color(r, g, b, 235).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
-        vc.vertex(m, cx, y1, cz + w).color(r, g, b, 235).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
-        vc.vertex(m, cx, y1, cz - w).color(r, g, b, 235).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
+        vc.addVertex(m, cx, y0, cz - w).setColor(r, g, b, 235).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
+        vc.addVertex(m, cx, y0, cz + w).setColor(r, g, b, 235).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
+        vc.addVertex(m, cx, y1, cz + w).setColor(r, g, b, 235).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
+        vc.addVertex(m, cx, y1, cz - w).setColor(r, g, b, 235).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
 
         float cap = 0.55f;
-        vc.vertex(m, cx - cap, y1, cz + cap).color(r, g, b, 245).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, cx + cap, y1, cz + cap).color(r, g, b, 245).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, cx + cap, y1, cz - cap).color(r, g, b, 245).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, cx - cap, y1, cz - cap).color(r, g, b, 245).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
+        vc.addVertex(m, cx - cap, y1, cz + cap).setColor(r, g, b, 245).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, cx + cap, y1, cz + cap).setColor(r, g, b, 245).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, cx + cap, y1, cz - cap).setColor(r, g, b, 245).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, cx - cap, y1, cz - cap).setColor(r, g, b, 245).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 }

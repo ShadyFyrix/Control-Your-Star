@@ -4,7 +4,7 @@ import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +24,7 @@ public abstract class OrbitalCameraMixin {
 
     @Inject(method = "setup", at = @At("TAIL"))
     private void cys$applySatelliteCamera(
-            BlockGetter level,
+            Level level,
             Entity entity,
             boolean detached,
             boolean thirdPersonReverse,

@@ -1,6 +1,14 @@
 package com.lvs.controlyourstar.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import com.lvs.controlyourstar.ControlYourStar;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
 
 public final class ModConfig {
     public enum CooldownScope {
@@ -8,78 +16,146 @@ public final class ModConfig {
         PER_SKILL
     }
 
+    public static final class ConfigValue<T> {
+        private volatile T value;
+
+        private ConfigValue(T defaultValue) {
+            this.value = defaultValue;
+        }
+
+        public T get() {
+            return value;
+        }
+
+        public void set(T newValue) {
+            if (newValue != null) {
+                this.value = newValue;
+                save();
+            }
+        }
+
+        void setSilent(T newValue) {
+            if (newValue != null) {
+                this.value = newValue;
+            }
+        }
+    }
+
     public static final int MAX_COOLDOWN_SECONDS = 3600;
-    public static final ForgeConfigSpec SERVER_SPEC;
 
-    public static final ForgeConfigSpec.BooleanValue REQUIRE_REMOTE_IN_SLOT;
-    public static final ForgeConfigSpec.IntValue MAX_STRIKE_RANGE;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_GRAVITIA_FROM_CONSOLE;
-    public static final ForgeConfigSpec.BooleanValue SHOW_PLAYERS_ON_RADAR;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_ABORT_FOR_NON_OPS;
-    public static final ForgeConfigSpec.BooleanValue ENABLE_LIVE_RECON_CHUNK_LOADING;
-    public static final ForgeConfigSpec.IntValue LIVE_RECON_CHUNK_RADIUS;
-    public static final ForgeConfigSpec.IntValue LIVE_RECON_CHUNKS_PER_TICK;
+    public static final ConfigValue<Boolean> REQUIRE_REMOTE_IN_SLOT = new ConfigValue<>(true);
+    public static final ConfigValue<Integer> MAX_STRIKE_RANGE = new ConfigValue<>(0);
+    public static final ConfigValue<Boolean> ALLOW_GRAVITIA_FROM_CONSOLE = new ConfigValue<>(true);
+    public static final ConfigValue<Boolean> SHOW_PLAYERS_ON_RADAR = new ConfigValue<>(true);
+    public static final ConfigValue<Boolean> ALLOW_ABORT_FOR_NON_OPS = new ConfigValue<>(true);
+    public static final ConfigValue<Boolean> ENABLE_LIVE_RECON_CHUNK_LOADING = new ConfigValue<>(true);
+    public static final ConfigValue<Integer> LIVE_RECON_CHUNK_RADIUS = new ConfigValue<>(3);
+    public static final ConfigValue<Integer> LIVE_RECON_CHUNKS_PER_TICK = new ConfigValue<>(2);
 
-    public static final ForgeConfigSpec.IntValue COOLDOWN_SECONDS;
-    public static final ForgeConfigSpec.EnumValue<CooldownScope> COOLDOWN_SCOPE;
-    public static final ForgeConfigSpec.BooleanValue BLOCK_WHILE_STRIKE_ACTIVE;
-    public static final ForgeConfigSpec.BooleanValue APPLY_COOLDOWN_IN_CREATIVE;
+    public static final ConfigValue<Integer> COOLDOWN_SECONDS = new ConfigValue<>(0);
+    public static final ConfigValue<CooldownScope> COOLDOWN_SCOPE = new ConfigValue<>(CooldownScope.GLOBAL);
+    public static final ConfigValue<Boolean> BLOCK_WHILE_STRIKE_ACTIVE = new ConfigValue<>(false);
+    public static final ConfigValue<Boolean> APPLY_COOLDOWN_IN_CREATIVE = new ConfigValue<>(true);
 
-    static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+    private static final String CONFIG_FILE = "control_your_star-server.properties";
 
-        builder.push("console");
-        REQUIRE_REMOTE_IN_SLOT = builder
-                .comment("Require a Stellar Remote item docked in the Orbital Console slot in Survival mode.")
-                .define("requireRemoteInSlot", true);
-        MAX_STRIKE_RANGE = builder
-                .comment("Maximum horizontal strike range in blocks from the console (0 = unlimited within same dimension).")
-                .defineInRange("maxStrikeRange", 0, 0, 30_000_000);
-        ALLOW_GRAVITIA_FROM_CONSOLE = builder
-                .comment("Allow firing SS-06 Gravitia (irreversible world transformation) from the Orbital Console.")
-                .define("allowGravitiaFromConsole", true);
-        SHOW_PLAYERS_ON_RADAR = builder
-                .comment("Show online players in the same dimension as blips on the console tactical map.")
-                .define("showPlayersOnRadar", true);
-        ALLOW_ABORT_FOR_NON_OPS = builder
-                .comment("Allow non-operator players to use the Emergency Abort button on the console.")
-                .define("allowAbortForNonOps", true);
-        builder.pop();
-
-        builder.push("liveReconMap");
-        ENABLE_LIVE_RECON_CHUNK_LOADING = builder
-                .comment("Progressively load chunks around the inspected/targeted coordinate so the console shows real live blocks, builds, and post-strike craters.")
-                .define("enableLiveReconChunkLoading", true);
-        LIVE_RECON_CHUNK_RADIUS = builder
-                .comment("Chunk radius around the target point loaded temporarily (6s auto-expiring ticket) for live map recon.")
-                .defineInRange("liveReconChunkRadius", 3, 1, 6);
-        LIVE_RECON_CHUNKS_PER_TICK = builder
-                .comment("Maximum number of recon chunks requested per server tick to prevent server lag.")
-                .defineInRange("liveReconChunksPerTick", 2, 1, 8);
-        builder.pop();
-
-        builder.push("cooldown");
-        COOLDOWN_SECONDS = builder
-                .comment("Custom launch countdown in seconds between orbital strikes (0 = disabled, use default TSS cooldown only).")
-                .defineInRange("cooldownSeconds", 0, 0, MAX_COOLDOWN_SECONDS);
-        COOLDOWN_SCOPE = builder
-                .comment("How custom cooldown applies: GLOBAL shares one countdown across all weapons; PER_SKILL tracks each weapon separately.")
-                .defineEnum("cooldownScope", CooldownScope.GLOBAL);
-        BLOCK_WHILE_STRIKE_ACTIVE = builder
-                .comment("Block firing new orbital strikes while any active strike is still in progress in the same dimension.")
-                .define("blockWhileStrikeActive", false);
-        APPLY_COOLDOWN_IN_CREATIVE = builder
-                .comment("Enforce the custom launch countdown and active-strike lock in Creative mode as well.")
-                .define("applyCooldownInCreative", true);
-        builder.pop();
-
-        SERVER_SPEC = builder.build();
+    private ModConfig() {
     }
 
     public static int clampCooldownSeconds(int seconds) {
         return Math.max(0, Math.min(MAX_COOLDOWN_SECONDS, seconds));
     }
 
-    private ModConfig() {
+    private static Path configPath() {
+        try {
+            return FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static synchronized void load() {
+        Path path = configPath();
+        if (path == null) {
+            return;
+        }
+        if (!Files.exists(path)) {
+            save();
+            return;
+        }
+        Properties props = new Properties();
+        try (InputStream in = Files.newInputStream(path)) {
+            props.load(in);
+            REQUIRE_REMOTE_IN_SLOT.setSilent(parseBool(props, "requireRemoteInSlot", true));
+            MAX_STRIKE_RANGE.setSilent(clampInt(parseInt(props, "maxStrikeRange", 0), 0, 30_000_000));
+            ALLOW_GRAVITIA_FROM_CONSOLE.setSilent(parseBool(props, "allowGravitiaFromConsole", true));
+            SHOW_PLAYERS_ON_RADAR.setSilent(parseBool(props, "showPlayersOnRadar", true));
+            ALLOW_ABORT_FOR_NON_OPS.setSilent(parseBool(props, "allowAbortForNonOps", true));
+            ENABLE_LIVE_RECON_CHUNK_LOADING.setSilent(parseBool(props, "enableLiveReconChunkLoading", true));
+            LIVE_RECON_CHUNK_RADIUS.setSilent(clampInt(parseInt(props, "liveReconChunkRadius", 3), 1, 6));
+            LIVE_RECON_CHUNKS_PER_TICK.setSilent(clampInt(parseInt(props, "liveReconChunksPerTick", 2), 1, 8));
+            COOLDOWN_SECONDS.setSilent(clampCooldownSeconds(parseInt(props, "cooldownSeconds", 0)));
+            COOLDOWN_SCOPE.setSilent(parseScope(props.getProperty("cooldownScope"), CooldownScope.GLOBAL));
+            BLOCK_WHILE_STRIKE_ACTIVE.setSilent(parseBool(props, "blockWhileStrikeActive", false));
+            APPLY_COOLDOWN_IN_CREATIVE.setSilent(parseBool(props, "applyCooldownInCreative", true));
+        } catch (IOException e) {
+            ControlYourStar.LOGGER.warn("Failed to load {}: {}", path, e.getMessage());
+        }
+    }
+
+    public static synchronized void save() {
+        Path path = configPath();
+        if (path == null) {
+            return;
+        }
+        Properties props = new Properties();
+        props.setProperty("requireRemoteInSlot", String.valueOf(REQUIRE_REMOTE_IN_SLOT.get()));
+        props.setProperty("maxStrikeRange", String.valueOf(MAX_STRIKE_RANGE.get()));
+        props.setProperty("allowGravitiaFromConsole", String.valueOf(ALLOW_GRAVITIA_FROM_CONSOLE.get()));
+        props.setProperty("showPlayersOnRadar", String.valueOf(SHOW_PLAYERS_ON_RADAR.get()));
+        props.setProperty("allowAbortForNonOps", String.valueOf(ALLOW_ABORT_FOR_NON_OPS.get()));
+        props.setProperty("enableLiveReconChunkLoading", String.valueOf(ENABLE_LIVE_RECON_CHUNK_LOADING.get()));
+        props.setProperty("liveReconChunkRadius", String.valueOf(LIVE_RECON_CHUNK_RADIUS.get()));
+        props.setProperty("liveReconChunksPerTick", String.valueOf(LIVE_RECON_CHUNKS_PER_TICK.get()));
+        props.setProperty("cooldownSeconds", String.valueOf(COOLDOWN_SECONDS.get()));
+        props.setProperty("cooldownScope", COOLDOWN_SCOPE.get().name());
+        props.setProperty("blockWhileStrikeActive", String.valueOf(BLOCK_WHILE_STRIKE_ACTIVE.get()));
+        props.setProperty("applyCooldownInCreative", String.valueOf(APPLY_COOLDOWN_IN_CREATIVE.get()));
+        try {
+            Files.createDirectories(path.getParent());
+            try (OutputStream out = Files.newOutputStream(path)) {
+                props.store(out, "Control Your Star Server Configuration");
+            }
+        } catch (IOException e) {
+            ControlYourStar.LOGGER.warn("Failed to save {}: {}", path, e.getMessage());
+        }
+    }
+
+    private static boolean parseBool(Properties p, String key, boolean def) {
+        String v = p.getProperty(key);
+        return v == null ? def : Boolean.parseBoolean(v.trim());
+    }
+
+    private static int parseInt(Properties p, String key, int def) {
+        String v = p.getProperty(key);
+        if (v == null) return def;
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException ignored) {
+            return def;
+        }
+    }
+
+    private static int clampInt(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static CooldownScope parseScope(String raw, CooldownScope def) {
+        if (raw == null) return def;
+        try {
+            return CooldownScope.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException ignored) {
+            return def;
+        }
     }
 }

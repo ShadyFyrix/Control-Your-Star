@@ -7,7 +7,10 @@ import com.lvs.controlyourstar.client.render.SatCamPipRenderer;
 import com.lvs.controlyourstar.client.render.WeaponFootprintRenderer;
 import com.lvs.controlyourstar.client.render.WeaponFootprintRenderer.FootprintKind;
 import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
@@ -17,6 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WeaponFootprintAndCutsceneTest {
+    @BeforeAll
+    static void initMinecraftBootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
     @Test
     void allSixTssSkillsMapToDistinctWeaponFootprints() {
         EnumSet<FootprintKind> seen = EnumSet.noneOf(FootprintKind.class);

@@ -1,11 +1,11 @@
 package com.lvs.controlyourstar.bridge;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -16,24 +16,24 @@ public final class TssSounds {
     private static final String TSS = TssBridge.TSS_NAMESPACE;
     private static final String RIMU = "rimulib";
 
-    public static final ResourceLocation ID_UI_CLICK = new ResourceLocation(RIMU, "ws_bind");
-    public static final ResourceLocation ID_DIAL_TICK = new ResourceLocation(RIMU, "ws_hover");
-    public static final ResourceLocation ID_SWITCH_TOGGLE = new ResourceLocation(TSS, "grav_lock_s1");
-    public static final ResourceLocation ID_CONFIRM = new ResourceLocation(RIMU, "ws_bound");
-    public static final ResourceLocation ID_ERROR = new ResourceLocation(RIMU, "ws_deny");
-    public static final ResourceLocation ID_DOCK_INSERT = new ResourceLocation(TSS, "grav_lock_m1");
-    public static final ResourceLocation ID_DOCK_EJECT = new ResourceLocation(RIMU, "ws_info_close");
-    public static final ResourceLocation ID_SAFETY_ARM = new ResourceLocation(TSS, "star_arm");
-    public static final ResourceLocation ID_LAUNCH_PRESS = new ResourceLocation(TSS, "star_press");
-    public static final ResourceLocation ID_GRAVITIA_HATCH = new ResourceLocation(TSS, "grav_charge");
-    public static final ResourceLocation ID_ABORT = new ResourceLocation(TSS, "shield_crack");
-    public static final ResourceLocation ID_SCAN_LOCK = new ResourceLocation(TSS, "grav_lock_s2");
+    public static final Identifier ID_UI_CLICK = Identifier.fromNamespaceAndPath(RIMU, "ws_bind");
+    public static final Identifier ID_DIAL_TICK = Identifier.fromNamespaceAndPath(RIMU, "ws_hover");
+    public static final Identifier ID_SWITCH_TOGGLE = Identifier.fromNamespaceAndPath(TSS, "grav_lock_s1");
+    public static final Identifier ID_CONFIRM = Identifier.fromNamespaceAndPath(RIMU, "ws_bound");
+    public static final Identifier ID_ERROR = Identifier.fromNamespaceAndPath(RIMU, "ws_deny");
+    public static final Identifier ID_DOCK_INSERT = Identifier.fromNamespaceAndPath(TSS, "grav_lock_m1");
+    public static final Identifier ID_DOCK_EJECT = Identifier.fromNamespaceAndPath(RIMU, "ws_info_close");
+    public static final Identifier ID_SAFETY_ARM = Identifier.fromNamespaceAndPath(TSS, "star_arm");
+    public static final Identifier ID_LAUNCH_PRESS = Identifier.fromNamespaceAndPath(TSS, "star_press");
+    public static final Identifier ID_GRAVITIA_HATCH = Identifier.fromNamespaceAndPath(TSS, "grav_charge");
+    public static final Identifier ID_ABORT = Identifier.fromNamespaceAndPath(TSS, "shield_crack");
+    public static final Identifier ID_SCAN_LOCK = Identifier.fromNamespaceAndPath(TSS, "grav_lock_s2");
 
     private TssSounds() {
     }
 
-    public static @Nullable SoundEvent resolve(ResourceLocation id) {
-        return ForgeRegistries.SOUND_EVENTS.getValue(id);
+    public static @Nullable SoundEvent resolve(Identifier id) {
+        return BuiltInRegistries.SOUND_EVENT.getValue(id);
     }
 
     public static @Nullable SoundEvent uiClick() {

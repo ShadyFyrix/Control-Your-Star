@@ -1,150 +1,111 @@
 package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.ControlYourStar;
-import net.minecraft.resources.ResourceLocation;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "1";
-    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(ControlYourStar.MOD_ID, "main"),
-            () -> PROTOCOL,
-            PROTOCOL::equals,
-            PROTOCOL::equals
-    );
-
-    private static int nextId = 0;
+    private static boolean commonRegistered = false;
+    private static boolean clientRegistered = false;
 
     private ModNetwork() {
     }
 
-    public static void register() {
-        CHANNEL.messageBuilder(C2SRequestConsoleSyncPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SRequestConsoleSyncPacket::encode)
-                .decoder(C2SRequestConsoleSyncPacket::decode)
-                .consumerMainThread(C2SRequestConsoleSyncPacket::handle)
-                .add();
+    public static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> type(String path) {
+        return new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, path));
+    }
 
-        CHANNEL.messageBuilder(S2CConsoleSyncPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CConsoleSyncPacket::encode)
-                .decoder(S2CConsoleSyncPacket::decode)
-                .consumerMainThread(S2CConsoleSyncPacket::handle)
-                .add();
+    public static <T extends CustomPacketPayload> StreamCodec<RegistryFriendlyByteBuf, T> codec(
+            BiConsumer<T, FriendlyByteBuf> encoder,
+            Function<FriendlyByteBuf, T> decoder
+    ) {
+        return StreamCodec.of((buf, msg) -> encoder.accept(msg, buf), decoder::apply);
+    }
 
-        CHANNEL.messageBuilder(C2SRequestMapTilePacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SRequestMapTilePacket::encode)
-                .decoder(C2SRequestMapTilePacket::decode)
-                .consumerMainThread(C2SRequestMapTilePacket::handle)
-                .add();
+    public static void registerCommon() {
+        if (commonRegistered) {
+            return;
+        }
+        commonRegistered = true;
 
-        CHANNEL.messageBuilder(S2CMapTilePacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CMapTilePacket::encode)
-                .decoder(S2CMapTilePacket::decode)
-                .consumerMainThread(S2CMapTilePacket::handle)
-                .add();
+        // C2S payload types + server handlers
+        registerC2S(C2SRequestConsoleSyncPacket.TYPE, C2SRequestConsoleSyncPacket.STREAM_CODEC, C2SRequestConsoleSyncPacket::handleServer);
+        registerC2S(C2SRequestMapTilePacket.TYPE, C2SRequestMapTilePacket.STREAM_CODEC, C2SRequestMapTilePacket::handleServer);
+        registerC2S(C2SUpdateConsoleStatePacket.TYPE, C2SUpdateConsoleStatePacket.STREAM_CODEC, C2SUpdateConsoleStatePacket::handleServer);
+        registerC2S(C2SManageWaypointPacket.TYPE, C2SManageWaypointPacket.STREAM_CODEC, C2SManageWaypointPacket::handleServer);
+        registerC2S(C2SFireStrikePacket.TYPE, C2SFireStrikePacket.STREAM_CODEC, C2SFireStrikePacket::handleServer);
+        registerC2S(C2SAbortStrikesPacket.TYPE, C2SAbortStrikesPacket.STREAM_CODEC, C2SAbortStrikesPacket::handleServer);
+        registerC2S(C2SSatelliteCameraPacket.TYPE, C2SSatelliteCameraPacket.STREAM_CODEC, C2SSatelliteCameraPacket::handleServer);
+        registerC2S(C2SLaunchCutscenePacket.TYPE, C2SLaunchCutscenePacket.STREAM_CODEC, C2SLaunchCutscenePacket::handleServer);
+        registerC2S(C2SRequestLive3DPacket.TYPE, C2SRequestLive3DPacket.STREAM_CODEC, C2SRequestLive3DPacket::handleServer);
+        registerC2S(C2SOpenConsolePacket.TYPE, C2SOpenConsolePacket.STREAM_CODEC, C2SOpenConsolePacket::handleServer);
+        registerC2S(C2SClearCooldownsPacket.TYPE, C2SClearCooldownsPacket.STREAM_CODEC, C2SClearCooldownsPacket::handleServer);
+        registerC2S(C2SUpdateLaunchPolicyPacket.TYPE, C2SUpdateLaunchPolicyPacket.STREAM_CODEC, C2SUpdateLaunchPolicyPacket::handleServer);
 
-        CHANNEL.messageBuilder(C2SUpdateConsoleStatePacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SUpdateConsoleStatePacket::encode)
-                .decoder(C2SUpdateConsoleStatePacket::decode)
-                .consumerMainThread(C2SUpdateConsoleStatePacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SManageWaypointPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SManageWaypointPacket::encode)
-                .decoder(C2SManageWaypointPacket::decode)
-                .consumerMainThread(C2SManageWaypointPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SFireStrikePacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SFireStrikePacket::encode)
-                .decoder(C2SFireStrikePacket::decode)
-                .consumerMainThread(C2SFireStrikePacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SAbortStrikesPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SAbortStrikesPacket::encode)
-                .decoder(C2SAbortStrikesPacket::decode)
-                .consumerMainThread(C2SAbortStrikesPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(S2CConsoleFeedbackPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CConsoleFeedbackPacket::encode)
-                .decoder(S2CConsoleFeedbackPacket::decode)
-                .consumerMainThread(S2CConsoleFeedbackPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SSatelliteCameraPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SSatelliteCameraPacket::encode)
-                .decoder(C2SSatelliteCameraPacket::decode)
-                .consumerMainThread(C2SSatelliteCameraPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(S2CSatelliteCameraPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CSatelliteCameraPacket::encode)
-                .decoder(S2CSatelliteCameraPacket::decode)
-                .consumerMainThread(S2CSatelliteCameraPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SLaunchCutscenePacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SLaunchCutscenePacket::encode)
-                .decoder(C2SLaunchCutscenePacket::decode)
-                .consumerMainThread(C2SLaunchCutscenePacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(S2CLaunchCutscenePacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CLaunchCutscenePacket::encode)
-                .decoder(S2CLaunchCutscenePacket::decode)
-                .consumerMainThread(S2CLaunchCutscenePacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SRequestLive3DPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SRequestLive3DPacket::encode)
-                .decoder(C2SRequestLive3DPacket::decode)
-                .consumerMainThread(C2SRequestLive3DPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(S2CLive3DPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CLive3DPacket::encode)
-                .decoder(S2CLive3DPacket::decode)
-                .consumerMainThread(S2CLive3DPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SOpenConsolePacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SOpenConsolePacket::encode)
-                .decoder(C2SOpenConsolePacket::decode)
-                .consumerMainThread(C2SOpenConsolePacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SClearCooldownsPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SClearCooldownsPacket::encode)
-                .decoder(C2SClearCooldownsPacket::decode)
-                .consumerMainThread(C2SClearCooldownsPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(S2CLaunchPolicyPacket.class, nextId++, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(S2CLaunchPolicyPacket::encode)
-                .decoder(S2CLaunchPolicyPacket::decode)
-                .consumerMainThread(S2CLaunchPolicyPacket::handle)
-                .add();
-
-        CHANNEL.messageBuilder(C2SUpdateLaunchPolicyPacket.class, nextId++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SUpdateLaunchPolicyPacket::encode)
-                .decoder(C2SUpdateLaunchPolicyPacket::decode)
-                .consumerMainThread(C2SUpdateLaunchPolicyPacket::handle)
-                .add();
+        // S2C payload types
+        PayloadTypeRegistry.playS2C().register(S2CConsoleSyncPacket.TYPE, S2CConsoleSyncPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CMapTilePacket.TYPE, S2CMapTilePacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CConsoleFeedbackPacket.TYPE, S2CConsoleFeedbackPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CSatelliteCameraPacket.TYPE, S2CSatelliteCameraPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CLaunchCutscenePacket.TYPE, S2CLaunchCutscenePacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CLive3DPacket.TYPE, S2CLive3DPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CLaunchPolicyPacket.TYPE, S2CLaunchPolicyPacket.STREAM_CODEC);
 
         S2CWardAlertPacket.registerServer();
     }
 
-    public static void sendToServer(Object packet) {
-        CHANNEL.sendToServer(packet);
+    public static void registerClient() {
+        if (clientRegistered) {
+            return;
+        }
+        clientRegistered = true;
+
+        registerS2C(S2CConsoleSyncPacket.TYPE, S2CConsoleSyncPacket::handleClient);
+        registerS2C(S2CMapTilePacket.TYPE, S2CMapTilePacket::handleClient);
+        registerS2C(S2CConsoleFeedbackPacket.TYPE, S2CConsoleFeedbackPacket::handleClient);
+        registerS2C(S2CSatelliteCameraPacket.TYPE, S2CSatelliteCameraPacket::handleClient);
+        registerS2C(S2CLaunchCutscenePacket.TYPE, S2CLaunchCutscenePacket::handleClient);
+        registerS2C(S2CLive3DPacket.TYPE, S2CLive3DPacket::handleClient);
+        registerS2C(S2CLaunchPolicyPacket.TYPE, S2CLaunchPolicyPacket::handleClient);
     }
 
-    public static void sendToPlayer(ServerPlayer player, Object packet) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    private static <T extends CustomPacketPayload> void registerC2S(
+            CustomPacketPayload.Type<T> type,
+            StreamCodec<RegistryFriendlyByteBuf, T> codec,
+            BiConsumer<T, ServerPlayer> handler
+    ) {
+        PayloadTypeRegistry.playC2S().register(type, codec);
+        ServerPlayNetworking.registerGlobalReceiver(type, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> handler.accept(payload, player));
+        });
+    }
+
+    private static <T extends CustomPacketPayload> void registerS2C(
+            CustomPacketPayload.Type<T> type,
+            java.util.function.Consumer<T> handler
+    ) {
+        ClientPlayNetworking.registerGlobalReceiver(type, (payload, context) ->
+                context.client().execute(() -> handler.accept(payload)));
+    }
+
+    public static void sendToServer(CustomPacketPayload packet) {
+        ClientPlayNetworking.send(packet);
+    }
+
+    public static void sendToPlayer(ServerPlayer player, CustomPacketPayload packet) {
+        if (player != null) {
+            ServerPlayNetworking.send(player, packet);
+        }
     }
 }

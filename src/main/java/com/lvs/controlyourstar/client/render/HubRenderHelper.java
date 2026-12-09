@@ -9,9 +9,10 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
@@ -29,46 +30,46 @@ import java.util.concurrent.ConcurrentHashMap;
  *   clear gold-rimmed safety cover, ruby Launch mushroom, and gunmetal Abort rocker)
  */
 public final class HubRenderHelper {
-    public static final ResourceLocation WHITE_TEX =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/misc/white.png");
-    public static final ResourceLocation TEX_PLASMA =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_plasma.png");
-    public static final ResourceLocation TEX_GLASS =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_glass.png");
-    public static final ResourceLocation TEX_ARMOR =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_armor.png");
-    public static final ResourceLocation TEX_CARBON =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_carbon.png");
-    public static final ResourceLocation TEX_COPPER =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_copper.png");
-    public static final ResourceLocation TEX_HAZARD =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_hazard.png");
-    public static final ResourceLocation TEX_DOCK_CRADLE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_dock_cradle.png");
-    public static final ResourceLocation TEX_SAFETY_PLATE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_safety_plate.png");
-    public static final ResourceLocation TEX_LAUNCH_HOUSING =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_housing.png");
-    public static final ResourceLocation TEX_LAUNCH_CAP =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_cap.png");
-    public static final ResourceLocation TEX_ABORT_BAR =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_abort_bar.png");
-    public static final ResourceLocation TEX_GRAVITIA_VAULT =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_gravitia_vault.png");
-    public static final ResourceLocation TEX_ROCKER_MODULE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_rocker_module.png");
-    public static final ResourceLocation TEX_BULKHEAD =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_bulkhead.png");
-    public static final ResourceLocation TEX_BRUSHED_METAL =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_brushed_metal.png");
-    public static final ResourceLocation TEX_DESK_MATTE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_desk_matte.png");
-    public static final ResourceLocation TEX_JOG_WHEEL =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_jog_wheel.png");
-    public static final ResourceLocation TEX_TOWER_PEDESTAL =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_tower_pedestal.png");
+    public static final Identifier WHITE_TEX =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/misc/white.png");
+    public static final Identifier TEX_PLASMA =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_plasma.png");
+    public static final Identifier TEX_GLASS =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_glass.png");
+    public static final Identifier TEX_ARMOR =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_armor.png");
+    public static final Identifier TEX_CARBON =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_carbon.png");
+    public static final Identifier TEX_COPPER =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_copper.png");
+    public static final Identifier TEX_HAZARD =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_hazard.png");
+    public static final Identifier TEX_DOCK_CRADLE =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_dock_cradle.png");
+    public static final Identifier TEX_SAFETY_PLATE =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_safety_plate.png");
+    public static final Identifier TEX_LAUNCH_HOUSING =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_housing.png");
+    public static final Identifier TEX_LAUNCH_CAP =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_cap.png");
+    public static final Identifier TEX_ABORT_BAR =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_abort_bar.png");
+    public static final Identifier TEX_GRAVITIA_VAULT =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_gravitia_vault.png");
+    public static final Identifier TEX_ROCKER_MODULE =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_rocker_module.png");
+    public static final Identifier TEX_BULKHEAD =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_bulkhead.png");
+    public static final Identifier TEX_BRUSHED_METAL =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_brushed_metal.png");
+    public static final Identifier TEX_DESK_MATTE =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_desk_matte.png");
+    public static final Identifier TEX_JOG_WHEEL =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_jog_wheel.png");
+    public static final Identifier TEX_TOWER_PEDESTAL =
+            Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_tower_pedestal.png");
 
-    private static final Map<ResourceLocation, Boolean> ART_EXISTS_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Identifier, Boolean> ART_EXISTS_CACHE = new ConcurrentHashMap<>();
 
     private HubRenderHelper() {
     }
@@ -77,11 +78,11 @@ public final class HubRenderHelper {
      * Translucent non-depth-writing render type compatible with {@link DefaultVertexFormat#NEW_ENTITY},
      * preventing beams, slabs, and glass covers from punching depth holes through behind-console terrain or holograms.
      */
-    private static RenderType holoTranslucent(ResourceLocation tex) {
-        return RenderType.entityTranslucentEmissive(tex, false);
+    private static RenderType holoTranslucent(Identifier tex) {
+        return RenderTypes.entityTranslucentEmissive(tex, false);
     }
 
-    public static boolean hasTextureResource(ResourceLocation rl) {
+    public static boolean hasTextureResource(Identifier rl) {
         if (rl == null) {
             return false;
         }
@@ -193,21 +194,21 @@ public final class HubRenderHelper {
         int tintArgb = (bootAlphaByte << 24) | 0x00FFFFFF;
         drawPanelQuad(
                 poseStack,
-                buffer.getBuffer(RenderType.entityTranslucentCull(WhiteSpaceHubPanels.CENTER_TEX)),
+                buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.CENTER_TEX)),
                 refOrigin, centerPlane,
                 -centerPlane.halfWidth(), -centerPlane.halfHeight(), centerPlane.halfWidth(), centerPlane.halfHeight(),
                 0.0045, tintArgb, 0.0f, 1.0f, 1.0f, 0.0f
         );
         drawPanelQuad(
                 poseStack,
-                buffer.getBuffer(RenderType.entityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX)),
+                buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX)),
                 refOrigin, leftWing,
                 -leftWing.halfWidth(), -leftWing.halfHeight(), leftWing.halfWidth(), leftWing.halfHeight(),
                 0.0045, tintArgb, 0.0f, 1.0f, 1.0f, 0.0f
         );
         drawPanelQuad(
                 poseStack,
-                buffer.getBuffer(RenderType.entityTranslucentCull(WhiteSpaceHubPanels.RIGHT_TEX)),
+                buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.RIGHT_TEX)),
                 refOrigin, rightWing,
                 -rightWing.halfWidth(), -rightWing.halfHeight(), rightWing.halfWidth(), rightWing.halfHeight(),
                 0.0045, tintArgb, 0.0f, 1.0f, 1.0f, 0.0f
@@ -229,7 +230,7 @@ public final class HubRenderHelper {
         if (!idleCompact && skills != null && !skills.isEmpty()) {
             int offset = Mth.clamp(skillScrollOffset, 0, Math.max(0, skills.size() - 6));
             int count = Math.min(6, Math.max(0, skills.size() - offset));
-            VertexConsumer leftVc = buffer.getBuffer(RenderType.entityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX));
+            VertexConsumer leftVc = buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX));
             for (int i = 0; i < count; i++) {
                 boolean selected = skills.get(offset + i).index() == selectedSkillIndex;
                 float spring = (cardHoverSprings != null && i < cardHoverSprings.length)
@@ -1283,7 +1284,7 @@ public final class HubRenderHelper {
         Vec3 tabBl = hingedPoint(basis, tu0, wv0, wv1, bY, 0.010, cosH, sinH).subtract(refOrigin);
         Vec3 tabBr = hingedPoint(basis, tu1, wv0, wv1, bY, 0.010, cosH, sinH).subtract(refOrigin);
         Vec3 tabTr = hingedPoint(basis, tu1, fV1, wv1, bY, 0.010, cosH, sinH).subtract(refOrigin);
-        VertexConsumer tabVc = buffer.getBuffer(RenderType.entityCutoutNoCull(TEX_COPPER));
+        VertexConsumer tabVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(TEX_COPPER));
         emitQuad(poseStack, tabVc, tabTl, tabBl, tabBr, tabTr, frameCol, 0f, 0f, 1f, 1f);
     }
 
@@ -1304,8 +1305,8 @@ public final class HubRenderHelper {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        ResourceLocation skinTex = (mc != null && mc.player != null)
-                ? mc.player.getSkinTextureLocation()
+        Identifier skinTex = (mc != null && mc.player != null)
+                ? mc.player.getSkin().body().texturePath()
                 : TEX_ARMOR;
 
         Vec3 elbow = basis.worldPoint(targetU + 0.14, -0.82, ConsoleHubLayout.DECK_Y + 0.34).subtract(refOrigin);
@@ -1359,7 +1360,7 @@ public final class HubRenderHelper {
         Vec3 eBr = handPos.subtract(up.scale(hh)).add(side.scale(hw));
         Vec3 eTr = handPos.add(up.scale(hh)).add(side.scale(hw));
 
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
+        VertexConsumer vc = buffer.getBuffer(RenderTypes.entityTranslucent(skinTex));
         // Right-arm sleeve/skin UVs on standard 64x64 player skin texture
         float u0 = 44f / 64f, u1 = 48f / 64f, v0 = 20f / 64f, v1 = 32f / 64f;
         float fu0 = 44f / 64f, fu1 = 48f / 64f, fv0 = 16f / 64f, fv1 = 20f / 64f;
@@ -1388,8 +1389,8 @@ public final class HubRenderHelper {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        ResourceLocation skinTex = (mc != null && mc.player != null)
-                ? mc.player.getSkinTextureLocation()
+        Identifier skinTex = (mc != null && mc.player != null)
+                ? mc.player.getSkin().body().texturePath()
                 : TEX_ARMOR;
 
         // Anchor elbow on the operator/right-foreground side so it frames cleanly opposite the left-side camera
@@ -1443,7 +1444,7 @@ public final class HubRenderHelper {
         Vec3 eBr = handPos.subtract(up.scale(hh)).add(side.scale(hw));
         Vec3 eTr = handPos.add(up.scale(hh)).add(side.scale(hw));
 
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
+        VertexConsumer vc = buffer.getBuffer(RenderTypes.entityTranslucent(skinTex));
         float u0 = 44f / 64f, u1 = 48f / 64f, v0 = 20f / 64f, v1 = 32f / 64f;
         float fu0 = 44f / 64f, fu1 = 48f / 64f, fv0 = 16f / 64f, fv1 = 20f / 64f;
         emitQuad(poseStack, vc, sTl, eTl, eTr, sTr, 0xFFFFFFFF, u0, v0, u1, v1);
@@ -1479,7 +1480,7 @@ public final class HubRenderHelper {
             boolean gravPending,
             boolean hovered
     ) {
-        VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        VertexConsumer solidVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(WHITE_TEX));
         double speedMul = gravPending ? 2.4 : (hovered ? 1.55 : 1.0);
 
         // 1. High-Res Shaded 3D Planet Earth Core (12x24 smooth sphere, sunlit hemisphere + twilight shadow)
@@ -1700,7 +1701,7 @@ public final class HubRenderHelper {
             ConsoleBasis basis,
             DeckAnimParams p
     ) {
-        VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        VertexConsumer solidVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(WHITE_TEX));
         double podTopY = 15.56 / 16.0 + 0.004;
 
         // 1. Right Elbow Orbital Compass (bu = +0.64, bv = -0.04, yaw = -22.5 deg, local ly = 0.19)
@@ -1839,7 +1840,7 @@ public final class HubRenderHelper {
             double length,
             double thickness,
             double angleRad,
-            ResourceLocation tex,
+            Identifier tex,
             int argb
     ) {
         double halfT = thickness * 0.5;
@@ -1855,7 +1856,7 @@ public final class HubRenderHelper {
         Vec3 tBr = hingedPoint(basis, u1, hingeV + halfT, hingeV, baseY, length, cos, sin).subtract(refOrigin);
         Vec3 tBl = hingedPoint(basis, u0, hingeV + halfT, hingeV, baseY, length, cos, sin).subtract(refOrigin);
 
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(tex));
+        VertexConsumer vc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(tex));
         emitQuad(poseStack, vc, tBl, tFl, tFr, tBr, argb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, vc, bFl, bFr, tFr, tFl, argb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, vc, bBr, bBl, tBl, tBr, argb, 0f, 0f, 1f, 1f);
@@ -2031,6 +2032,128 @@ public final class HubRenderHelper {
         }
     }
 
+    /**
+     * v2 Ambient Live Hardware Animations (strictly <= 96 quads, called within 24-block LOD):
+     * - Spinning 3-blade cooling exhaust fans + alpha motion-blur disc inside twin rear exhaust bays
+     * - Counter-rotating optical Fresnel emitter rings hovering above main projector towers
+     * - Sequential chasing perimeter LED nodes along both wing edges (with 1.2s boot cascade & armed heartbeat)
+     * - Rotating armed tower alert beacons + subtle breathing wing pier hydraulic collar accents
+     */
+    public static void drawAmbientHardwareV2(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            Vec3 refOrigin,
+            ConsoleBasis basis,
+            boolean linked,
+            boolean armed,
+            double timeSec,
+            float fanAngle,
+            float powerUp
+    ) {
+        VertexConsumer vc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
+        double hb = armed ? ConsoleMotion.heartbeat(timeSec) : 0.0;
+        int accentRgb = armed ? 0xEF4444 : (linked ? 0x22C55E : 0x38BDF8);
+
+        // 1. Twin Rear Exhaust Cooling Fans (3 spinning metallic blades + radial motion-blur sheen)
+        Vec3 rVec = basis.rightVec();
+        Vec3 uVec = new Vec3(0.0, 1.0, 0.0);
+        int bladeCol = armed ? 0xE0C8D4E0 : 0xD89FB0C4;
+        int hubCol = 0xFFCC8B52;
+        int blurCol = ((int) (46 + 44 * (armed ? hb : 0.35)) << 24) | accentRgb;
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 center = basis.worldPoint(side * 0.58, 0.658, 0.45).subtract(refOrigin);
+            double spin = side > 0 ? fanAngle : -fanAngle;
+            // Subtle inner fan housing motion-blur glow disc (octagon = 8 quads? keep ultra-cheap 4-seg cross)
+            double rBlur = 0.092;
+            for (int b = 0; b < 3; b++) {
+                double a = spin + b * (Math.PI * 2.0 / 3.0);
+                double ca = Math.cos(a), sa = Math.sin(a);
+                double px = -sa * 0.022, py = ca * 0.022;
+                Vec3 pIn = center.add(rVec.scale(ca * 0.018)).add(uVec.scale(sa * 0.018));
+                Vec3 pOut = center.add(rVec.scale(ca * rBlur)).add(uVec.scale(sa * rBlur));
+                Vec3 perp = rVec.scale(px).add(uVec.scale(py));
+                emitQuad(poseStack, vc,
+                        pIn.subtract(perp.scale(0.5)), pOut.subtract(perp),
+                        pOut.add(perp), pIn.add(perp.scale(0.5)),
+                        bladeCol, 0f, 0f, 1f, 1f);
+                // Trailing alpha motion-blur wake behind each blade
+                double aTrail = a - (side > 0 ? 0.38 : -0.38);
+                Vec3 pTrail = center.add(rVec.scale(Math.cos(aTrail) * rBlur * 0.92))
+                        .add(uVec.scale(Math.sin(aTrail) * rBlur * 0.92));
+                emitQuad(poseStack, vc, pIn, pOut, pTrail, pIn, blurCol, 0f, 0f, 1f, 1f);
+            }
+            // Central machined copper rotor hub cap
+            double hr = 0.024;
+            emitQuad(poseStack, vc,
+                    center.add(rVec.scale(-hr)).add(uVec.scale(hr)),
+                    center.add(rVec.scale(-hr)).add(uVec.scale(-hr)),
+                    center.add(rVec.scale(hr)).add(uVec.scale(-hr)),
+                    center.add(rVec.scale(hr)).add(uVec.scale(hr)),
+                    hubCol, 0f, 0f, 1f, 1f);
+        }
+
+        // 2. Counter-Rotating Optical Fresnel Holographic Rings atop Twin Main Projector Towers
+        int ringRgb = armed ? 0xF59E0B : accentRgb;
+        int ringAlpha = (int) (130 + 70 * (armed ? hb : (0.5 + 0.5 * Math.sin(timeSec * 2.0))));
+        int fresnelCol = (Mth.clamp(ringAlpha, 40, 225) << 24) | ringRgb;
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 lensPos = basis.worldPoint(side * 0.76, 0.44, 1.318).subtract(refOrigin);
+            drawSegmentedDeckRing(poseStack, vc, lensPos, basis, 0.056, 0.072, fresnelCol, 6, side * timeSec * 1.35);
+            if (armed) {
+                // Rotating armed warning beacon bar hovering cleanly at tower crown
+                double ba = timeSec * 4.4 * side;
+                Vec3 bDir = basis.rightVec().scale(Math.cos(ba) * 0.095).add(basis.forwardVec().scale(Math.sin(ba) * 0.095));
+                Vec3 bPerp = basis.rightVec().scale(-Math.sin(ba) * 0.016).add(basis.forwardVec().scale(Math.cos(ba) * 0.016));
+                Vec3 bCenter = lensPos.add(0.0, 0.022, 0.0);
+                int bCol = ((int) (165 + 85 * hb) << 24) | 0xFF3B3B;
+                emitQuad(poseStack, vc,
+                        bCenter.subtract(bDir).subtract(bPerp), bCenter.add(bDir).subtract(bPerp),
+                        bCenter.add(bDir).add(bPerp), bCenter.subtract(bDir).add(bPerp),
+                        bCol, 0f, 0f, 1f, 1f);
+            }
+        }
+
+        // 3. Sequential Chasing Perimeter Light Nodes + 1.2s Boot Cascade along Left & Right Wing Edges
+        double bootVis = ConsoleMotion.easeOutCubic(Math.max(powerUp, linked ? 0.65 : 0.35));
+        double chasePhase = timeSec * (armed ? 0.95 : (linked ? 0.52 : 0.28));
+        PanelPlane[] wings = {ConsoleHubLayout.deskLeftPanel(basis), ConsoleHubLayout.deskRightPanel(basis)};
+        for (int w = 0; w < 2; w++) {
+            PanelPlane wp = wings[w];
+            double edgeLx = (w == 0) ? -0.437 : 0.437;
+            int nodeRgb = (w == 1 && !armed) ? 0xA855F7 : accentRgb;
+            for (int n = 0; n < 6; n++) {
+                double cascadeGate = Mth.clamp((bootVis * 6.0 - n), 0.0, 1.0);
+                if (cascadeGate <= 0.02) {
+                    continue;
+                }
+                double c = ConsoleMotion.chase(chasePhase, n, 6, 0.30);
+                double intensity = (0.28 + 0.72 * c) * cascadeGate * (armed ? (0.55 + 0.45 * hb) : 1.0);
+                int na = Mth.clamp((int) (intensity * 230.0), 0, 240);
+                if (na < 14) {
+                    continue;
+                }
+                double ly = -0.26 + n * 0.104;
+                drawPanelQuad(poseStack, vc, refOrigin, wp,
+                        edgeLx - 0.011, ly - 0.024, edgeLx + 0.011, ly + 0.024,
+                        0.032, (na << 24) | nodeRgb, 0f, 0f, 1f, 1f);
+            }
+        }
+
+        // 4. Subtle Breathing Hydraulic Piston Telemetry Pips on Twin Wing Piers (+-0.15 px oscillation)
+        double breathY = ConsoleMotion.smoothNoise(timeSec * 1.4) * 0.009;
+        int pipCol = ((int) (130 + 60 * Math.abs(Math.sin(timeSec * 1.5))) << 24) | accentRgb;
+        for (int w = 0; w < 2; w++) {
+            double sgn = (w == 0) ? -1.0 : 1.0;
+            Vec3 pPos = basis.worldPoint(sgn * 1.04, -0.34, 0.45 + breathY).subtract(refOrigin);
+            Vec3 pr = basis.rightVec().scale(0.024);
+            Vec3 pu = new Vec3(0.0, 0.016, 0.0);
+            emitQuad(poseStack, vc,
+                    pPos.subtract(pr).add(pu), pPos.subtract(pr).subtract(pu),
+                    pPos.add(pr).subtract(pu), pPos.add(pr).add(pu),
+                    pipCol, 0f, 0f, 1f, 1f);
+        }
+    }
+
     private static void emitRearVerticalQuad(
             PoseStack poseStack, VertexConsumer vc, Vec3 refOrigin, ConsoleBasis basis,
             double u0, double u1, double v, double y0, double y1, int argb
@@ -2066,7 +2189,7 @@ public final class HubRenderHelper {
         VertexConsumer glassVc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
         emitQuad(poseStack, glassVc, gTopTl, gTopBl, gTopBr, gTopTr, glassArgb, 0f, 0f, 1f, 1f);
 
-        VertexConsumer frameVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        VertexConsumer frameVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(WHITE_TEX));
         emitQuad(poseStack, frameVc, gBotBl, gBotBr, gTopBr, gTopBl, frameArgb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, frameVc, gBotTl, gBotBl, gTopBl, gTopTl, frameArgb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, frameVc, gBotBr, gBotTr, gTopTr, gTopBr, frameArgb, 0f, 0f, 1f, 1f);
@@ -2086,31 +2209,24 @@ public final class HubRenderHelper {
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
             double lift0, double lift1,
-            ResourceLocation tex,
+            Identifier tex,
             int argb
     ) {
         VertexConsumer vc = buffer.getBuffer(holoTranslucent(tex));
-        int a = (argb >>> 24) & 0xFF;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-        int colSideV = (a << 24) | ((int) (r * 0.80f) << 16) | ((int) (g * 0.80f) << 8) | (int) (b * 0.80f);
-        int colSideH = (a << 24) | ((int) (r * 0.68f) << 16) | ((int) (g * 0.68f) << 8) | (int) (b * 0.68f);
-
         Vec3 fTl = plane.panelPoint(px0, py1, lift1).subtract(refOrigin);
         Vec3 fBl = plane.panelPoint(px0, py0, lift1).subtract(refOrigin);
         Vec3 fBr = plane.panelPoint(px1, py0, lift1).subtract(refOrigin);
         Vec3 fTr = plane.panelPoint(px1, py1, lift1).subtract(refOrigin);
-        emitQuad(poseStack, vc, fTl, fBl, fBr, fTr, argb, 0f, 0f, 1f, 1f);
+        emitQuadShaded(poseStack, vc, fTl, fBl, fBr, fTr, argb, 0f, 0f, 1f, 1f);
         if (lift1 - lift0 > 0.0005) {
             Vec3 bTl = plane.panelPoint(px0, py1, lift0).subtract(refOrigin);
             Vec3 bBl = plane.panelPoint(px0, py0, lift0).subtract(refOrigin);
             Vec3 bBr = plane.panelPoint(px1, py0, lift0).subtract(refOrigin);
             Vec3 bTr = plane.panelPoint(px1, py1, lift0).subtract(refOrigin);
-            emitQuad(poseStack, vc, bBl, bBr, fBr, fBl, colSideV, 0f, 0f, 1f, 1f);
-            emitQuad(poseStack, vc, fTl, fTr, bTr, bTl, colSideV, 0f, 0f, 1f, 1f);
-            emitQuad(poseStack, vc, bTl, bBl, fBl, fTl, colSideH, 0f, 0f, 1f, 1f);
-            emitQuad(poseStack, vc, fBr, bBr, bTr, fTr, colSideH, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, bBl, bBr, fBr, fBl, argb, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, fTl, fTr, bTr, bTl, argb, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, bTl, bBl, fBl, fTl, argb, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, fBr, bBr, bTr, fTr, argb, 0f, 0f, 1f, 1f);
         }
     }
 
@@ -2121,7 +2237,7 @@ public final class HubRenderHelper {
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
             double lift0, double lift1,
-            ResourceLocation tex,
+            Identifier tex,
             int argb
     ) {
         drawTexturedPanelPlateUV(poseStack, buffer, refOrigin, plane,
@@ -2135,25 +2251,17 @@ public final class HubRenderHelper {
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
             double lift0, double lift1,
-            ResourceLocation tex,
+            Identifier tex,
             int argb,
             float u0, float v0, float u1, float v1
     ) {
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(tex));
-        int a = (argb >>> 24) & 0xFF;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-
-        int colSideV = (a << 24) | ((int) (r * 0.80f) << 16) | ((int) (g * 0.80f) << 8) | (int) (b * 0.80f);
-        int colSideH = (a << 24) | ((int) (r * 0.68f) << 16) | ((int) (g * 0.68f) << 8) | (int) (b * 0.68f);
-
+        VertexConsumer vc = buffer.getBuffer(RenderTypes.entityTranslucent(tex));
         Vec3 fTl = plane.panelPoint(px0, py1, lift1).subtract(refOrigin);
         Vec3 fBl = plane.panelPoint(px0, py0, lift1).subtract(refOrigin);
         Vec3 fBr = plane.panelPoint(px1, py0, lift1).subtract(refOrigin);
         Vec3 fTr = plane.panelPoint(px1, py1, lift1).subtract(refOrigin);
 
-        emitQuad(poseStack, vc, fTl, fBl, fBr, fTr, argb, u0, v0, u1, v1);
+        emitQuadShaded(poseStack, vc, fTl, fBl, fBr, fTr, argb, u0, v0, u1, v1);
 
         if (lift1 - lift0 > 0.0005) {
             Vec3 bTl = plane.panelPoint(px0, py1, lift0).subtract(refOrigin);
@@ -2161,12 +2269,41 @@ public final class HubRenderHelper {
             Vec3 bBr = plane.panelPoint(px1, py0, lift0).subtract(refOrigin);
             Vec3 bTr = plane.panelPoint(px1, py1, lift0).subtract(refOrigin);
 
-            emitQuad(poseStack, vc, bBl, bBr, fBr, fBl, colSideV, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, fTl, fTr, bTr, bTl, colSideV, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, bTl, bBl, fBl, fTl, colSideH, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, fBr, bBr, bTr, fTr, colSideH, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, bTr, bBr, bBl, bTl, colSideH, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, bBl, bBr, fBr, fBl, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, fTl, fTr, bTr, bTl, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, bTl, bBl, fBl, fTl, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, fBr, bBr, bTr, fTr, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, bTr, bBr, bBl, bTl, argb, u0, v0, u1, v1);
+
+            // Subtle machined top-edge specular catchlight rail on raised physical controls (v2 anti-plastic!)
+            double wSpan = Math.abs(px1 - px0);
+            double hSpan = Math.abs(py1 - py0);
+            if (wSpan > 0.025 && hSpan > 0.025 && (lift1 - lift0) >= 0.008) {
+                int a = (argb >>> 24) & 0xFF;
+                if (a >= 200) {
+                    int rimCol = (0x52 << 24) | 0xE2F0FF;
+                    double rimW = Math.min(0.004, Math.min(wSpan, hSpan) * 0.08);
+                    double rimLift = lift1 + 0.0006;
+                    VertexConsumer rimVc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
+                    drawPanelQuad(poseStack, rimVc, refOrigin, plane,
+                            px0, py1 - rimW, px1, py1, rimLift, rimCol, 0f, 0f, 1f, 1f);
+                    drawPanelQuad(poseStack, rimVc, refOrigin, plane,
+                            px0, py0, px0 + rimW, py1 - rimW, rimLift, rimCol, 0f, 0f, 1f, 1f);
+                }
+            }
         }
+    }
+
+    private static void emitQuadShaded(
+            PoseStack poseStack,
+            VertexConsumer vc,
+            Vec3 tl, Vec3 bl, Vec3 br, Vec3 tr,
+            int argb,
+            float uMin, float vTop, float uMax, float vBot
+    ) {
+        Vec3 n = bl.subtract(tl).cross(br.subtract(tl));
+        float shade = ConsoleMotion.mcFaceShade(n.x, n.y, n.z);
+        emitQuad(poseStack, vc, tl, bl, br, tr, ConsoleMotion.shadeArgb(argb, shade), uMin, vTop, uMax, vBot);
     }
 
     public static void drawPanelPlate(
@@ -2207,15 +2344,14 @@ public final class HubRenderHelper {
     ) {
         PoseStack.Pose pose = poseStack.last();
         Matrix4f mat = pose.pose();
-        Matrix3f norm = pose.normal();
         int a = (argb >>> 24) & 0xFF;
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
-        vc.vertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).color(r, g, b, a).uv(uMin, vTop).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).color(r, g, b, a).uv(uMin, vBot).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) br.x, (float) br.y, (float) br.z).color(r, g, b, a).uv(uMax, vBot).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).color(r, g, b, a).uv(uMax, vTop).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
+        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(r, g, b, a).setUv(uMin, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(r, g, b, a).setUv(uMin, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(r, g, b, a).setUv(uMax, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(r, g, b, a).setUv(uMax, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 
     private static void emitQuadGradient(
@@ -2226,12 +2362,11 @@ public final class HubRenderHelper {
     ) {
         PoseStack.Pose pose = poseStack.last();
         Matrix4f mat = pose.pose();
-        Matrix3f norm = pose.normal();
         int ab = (colBot >>> 24) & 0xFF, rb = (colBot >>> 16) & 0xFF, gb = (colBot >>> 8) & 0xFF, bb = colBot & 0xFF;
         int at = (colTop >>> 24) & 0xFF, rt = (colTop >>> 16) & 0xFF, gt = (colTop >>> 8) & 0xFF, bt = colTop & 0xFF;
-        vc.vertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).color(rt, gt, bt, at).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).color(rb, gb, bb, ab).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) br.x, (float) br.y, (float) br.z).color(rb, gb, bb, ab).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).color(rt, gt, bt, at).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
+        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(rt, gt, bt, at).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(rb, gb, bb, ab).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(rb, gb, bb, ab).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(rt, gt, bt, at).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 }

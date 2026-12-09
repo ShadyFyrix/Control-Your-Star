@@ -13,41 +13,37 @@ import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
 import com.lvs.controlyourstar.network.S2CMapTilePacket;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import cyou.rimuru.rimulib.mc1201.api.SkillApi;
-import cyou.rimuru.rimulib.mc1201.bulwark.WardInfo;
-import cyou.rimuru.rimulib.mc1201.client.api.UiApi;
-import cyou.rimuru.rimulib.mc1201.client.bulwark.BulwarkView;
-import cyou.rimuru.rimulib.mc1201.client.magic.AddonSkills;
-import cyou.rimuru.rimulib.mc1201.client.magic.ClientSkills;
-import cyou.rimuru.rimulib.mc1201.client.magic.SkillColors;
-import cyou.rimuru.rimulib.mc1201.client.ui.SaoUi;
-import cyou.rimuru.rimulib.mc1201.skill.Skill;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import cyou.rimuru.rimulib.api.SkillApi;
+import cyou.rimuru.rimulib.bulwark.WardInfo;
+import cyou.rimuru.rimulib.client.api.UiApi;
+import cyou.rimuru.rimulib.client.bulwark.BulwarkView;
+import cyou.rimuru.rimulib.client.magic.AddonSkills;
+import cyou.rimuru.rimulib.client.magic.ClientSkills;
+import cyou.rimuru.rimulib.client.magic.SkillColors;
+import cyou.rimuru.rimulib.client.ui.SaoUi;
+import cyou.rimuru.rimulib.skill.Skill;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.render.GuiRenderer;
+import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
-import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Renders the dark translucent cyber-holographic 3-Wing FBO Hub (Left Arsenal, Center 3D Live Screen,
@@ -55,9 +51,9 @@ import java.util.Set;
  * and exposes shared cyber-holographic widget helpers for {@link com.lvs.controlyourstar.client.gui.SatelliteCameraScreen}.
  */
 public final class WhiteSpaceHubPanels {
-    public static final ResourceLocation LEFT_TEX = new ResourceLocation(ControlYourStar.MOD_ID, "hub_left_panel");
-    public static final ResourceLocation CENTER_TEX = new ResourceLocation(ControlYourStar.MOD_ID, "hub_center_panel");
-    public static final ResourceLocation RIGHT_TEX = new ResourceLocation(ControlYourStar.MOD_ID, "hub_right_panel");
+    public static final Identifier LEFT_TEX = Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "hub_left_panel");
+    public static final Identifier CENTER_TEX = Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "hub_center_panel");
+    public static final Identifier RIGHT_TEX = Identifier.fromNamespaceAndPath(ControlYourStar.MOD_ID, "hub_right_panel");
 
     public static final int CYBER_BG = 0x091624;
     public static final int CYBER_CARD = 0x0E2034;
@@ -133,9 +129,8 @@ public final class WhiteSpaceHubPanels {
     ) {
     }
 
-    private static final BufferBuilder PANEL_BUFFER = new BufferBuilder(65536);
-    private static final MultiBufferSource.BufferSource PANEL_BUFFER_SOURCE =
-            MultiBufferSource.immediate(PANEL_BUFFER);
+    private static GuiRenderState panelGuiState;
+    private static GuiRenderer panelGuiRenderer;
 
     private static TextureTarget leftFbo;
     private static TextureTarget centerFbo;
@@ -204,7 +199,7 @@ public final class WhiteSpaceHubPanels {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.level != null) {
             for (Player p : mc.level.players()) {
-                String pname = p.getGameProfile().getName();
+                String pname = p.getScoreboardName();
                 if (seenPlayers.add(pname.toLowerCase(Locale.ROOT))) {
                     entries.add(new TargetEntry(
                             TargetEntryKind.PLAYER,
@@ -250,38 +245,24 @@ public final class WhiteSpaceHubPanels {
             return;
         }
 
-        RenderSystem.backupProjectionMatrix();
-        PoseStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.pushPose();
-        try {
-            mvStack.setIdentity();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.disableDepthTest();
-            RenderSystem.enableBlend();
-            RenderSystem.defaultBlendFunc();
-            SaoUi.resolution(3.0f);
-
-            if (drawLeft) {
-                renderLeftWingFbo(mc, snap);
-                lastLeftHash = leftHash;
-            }
-            if (drawCenter) {
-                renderCenterHubFbo(mc, snap);
-                lastCenterHash = centerHash;
-                lastCenterRenderMs = nowMs;
-            }
-            if (drawRight) {
-                renderRightWingFbo(mc, snap, targetEntries);
-                lastRightHash = rightHash;
-            }
-            ready = true;
-        } finally {
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            mvStack.popPose();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.restoreProjectionMatrix();
-            mc.getMainRenderTarget().bindWrite(true);
+        SaoUi.resolution(3.0f);
+        if (drawLeft) {
+            renderToPanelFbo(mc, leftFbo, WhiteSpaceLayout.LEFT_W, WhiteSpaceLayout.LEFT_H,
+                    g -> renderLeftWingContent(g, snap));
+            lastLeftHash = leftHash;
         }
+        if (drawCenter) {
+            renderToPanelFbo(mc, centerFbo, WhiteSpaceLayout.CENTER_W, WhiteSpaceLayout.CENTER_H,
+                    g -> renderCenterHubContent(g, snap));
+            lastCenterHash = centerHash;
+            lastCenterRenderMs = nowMs;
+        }
+        if (drawRight) {
+            renderToPanelFbo(mc, rightFbo, WhiteSpaceLayout.RIGHT_W, WhiteSpaceLayout.RIGHT_H,
+                    g -> renderRightWingContent(g, snap, targetEntries));
+            lastRightHash = rightHash;
+        }
+        ready = true;
     }
 
     private static void invalidateHashes() {
@@ -410,9 +391,7 @@ public final class WhiteSpaceHubPanels {
         return h;
     }
 
-    private static void renderLeftWingFbo(Minecraft mc, PanelStateSnapshot snap) {
-        beginPanelFbo(leftFbo, WhiteSpaceLayout.LEFT_W, WhiteSpaceLayout.LEFT_H);
-        GuiGraphics g = new GuiGraphics(mc, PANEL_BUFFER_SOURCE);
+    private static void renderLeftWingContent(GuiGraphics g, PanelStateSnapshot snap) {
 
         int w = WhiteSpaceLayout.LEFT_W;
         int h = WhiteSpaceLayout.LEFT_H;
@@ -427,7 +406,6 @@ public final class WhiteSpaceHubPanels {
                 : ("ZONE A · " + count + " UNITS");
         UiApi.text(g, UiApi.Font.MONO, unitBadge, w - 14f, 27f, 1f, 1.18f,
                 skills.size() > 6 ? argbOpaque(CYBER_GLOW) : argbOpaque(CYBER_CYAN));
-        g.flush();
         SaoUi.rule(g, 12, 34, w - 24, CYBER_CYAN, 0.45f, 1.0f);
 
         String selectedWarning = "";
@@ -459,7 +437,6 @@ public final class WhiteSpaceHubPanels {
             String warnText = "! " + (selectedWarning.length() > 30 ? selectedWarning.substring(0, 29) + "..." : selectedWarning);
             UiApi.text(g, UiApi.Font.MONO, warnText, w * 0.5f, wy + 10.6f, 0.5f, 0.72f, 0xFFFDE68A);
         }
-        g.flush();
     }
 
     public static void drawTssWeaponCard(
@@ -526,16 +503,11 @@ public final class WhiteSpaceHubPanels {
         int artY = cy + (ch - artH) / 2;
         drawRoundedPlate(g, artX - 1, artY - 1, artW + 2, artH + 2, 0x06101A, 0.95f,
                 selected ? CYBER_GLOW : 0x26547C, selected ? 0.95f : 0.70f, SaoUi.C2);
-        g.flush();
 
-        ResourceLocation artTex = ConsoleHubLayout.skillArtTexture(sm.id());
+        Identifier artTex = ConsoleHubLayout.skillArtTexture(sm.id());
         if (HubRenderHelper.hasTextureResource(artTex)) {
-            RenderSystem.setShaderColor(locked ? 0.45f : (cdTicks > 0 ? 0.72f : 1.0f),
-                    locked ? 0.45f : (cdTicks > 0 ? 0.72f : 1.0f),
-                    locked ? 0.50f : (cdTicks > 0 ? 0.78f : 1.0f), 1.0f);
-            g.blit(artTex, artX, artY, artW, artH, 0f, 0f, 64, 32, 64, 32);
-            g.flush();
-            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            int tint = locked ? 0xFF737380 : (cdTicks > 0 ? 0xFFB8B8C7 : 0xFFFFFFFF);
+            g.blit(RenderPipelines.GUI_TEXTURED, artTex, artX, artY, 0f, 0f, artW, artH, 64, 32, 64, 32, tint);
         } else {
             SaoUi.plate(g, artX, artY, artW, artH, accentRgb, 0.85f, SaoUi.C2, false);
         }
@@ -584,12 +556,9 @@ public final class WhiteSpaceHubPanels {
                 badgeRgb, selected ? 1.0f : 0.92f, SaoUi.PILL);
         UiApi.text(g, UiApi.Font.MONO, badge, bx + badgeW * 0.5f, by + 14.6f, 0.5f, 1.00f,
                 selected ? 0xFF04101B : 0xFFFFFFFF);
-        g.flush();
     }
 
-    private static void renderCenterHubFbo(Minecraft mc, PanelStateSnapshot snap) {
-        beginPanelFbo(centerFbo, WhiteSpaceLayout.CENTER_W, WhiteSpaceLayout.CENTER_H);
-        GuiGraphics g = new GuiGraphics(mc, PANEL_BUFFER_SOURCE);
+    private static void renderCenterHubContent(GuiGraphics g, PanelStateSnapshot snap) {
 
         int w = WhiteSpaceLayout.CENTER_W;
         int h = WhiteSpaceLayout.CENTER_H;
@@ -627,7 +596,6 @@ public final class WhiteSpaceHubPanels {
         SaoUi.reticle(g, ctrX + 9, by + bh / 2, reconHot ? 0x04101B : CYBER_GLOW, 0.65f, 0.60f);
         UiApi.text(g, UiApi.Font.MONO, "CTR", ctrX + ctrW - 4f, barBaseY + 0.8f, 1.0f, 1.06f,
                 reconHot ? 0xFF04101B : 0xFFFFFFFF);
-        g.flush();
 
         // 2. Viewport Mode Toggle Pill [2D MAP] / [3D LIVE]
         int mx = WhiteSpaceLayout.MODE_PILL_X;
@@ -673,7 +641,6 @@ public final class WhiteSpaceHubPanels {
                 satHot ? 0x16805C : CYBER_EMERALD, 0.96f,
                 satHot ? 0xFFFFFF : CYBER_GLOW, 1.0f, SaoUi.PILL);
         UiApi.text(g, UiApi.Font.LABEL, "SAT CAM", sx + sw * 0.5f, barBaseY + 1.0f, 0.5f, 1.28f, 0xFFFFFFFF);
-        g.flush();
 
         // 4. Enlarged Full-Bleed 3D Live Viewport (656 x 436)
         int vx = WhiteSpaceLayout.VIEWPORT_X;
@@ -682,7 +649,6 @@ public final class WhiteSpaceHubPanels {
         int vh = WhiteSpaceLayout.VIEWPORT_H;
         drawRoundedPlate(g, vx, vy, vw, vh, 0x06101B, 0.95f,
                 snap.armed ? CYBER_AMBER : CYBER_CYAN, 0.72f, SaoUi.C4);
-        g.flush();
 
         TssBridge.SkillMetadata activeSkill = ClientConsoleState.findSkillByIndex(snap.selectedSkillIndex);
         int customCol = activeSkill != null
@@ -699,14 +665,13 @@ public final class WhiteSpaceHubPanels {
 
         if (!snap.live3DMode) {
             if (LiveTacticalMapRenderer.isReady()) {
-                blitRawTexture(LiveTacticalMapRenderer.TEXTURE_ID,
+                blitRawTexture(g, LiveTacticalMapRenderer.TEXTURE_ID,
                         vx + 1, vy + 1, vx + vw - 1, vy + vh - 1,
                         0f, 0f, 1f, 1f);
             } else {
                 UiApi.text(g, UiApi.Font.LABEL, "BUILDING 2D HEIGHTMAP CACHE...",
                         vx + vw * 0.5f, vy + vh * 0.5f + 3f, 0.5f, 0.88f, argbOpaque(CYBER_GLOW));
-                g.flush();
-            }
+                    }
 
             // Bulwark wards (Dome, Bowl, Wall, Everywhere) projected onto 2D tactical plane
             for (WardInfo wInfo : BulwarkView.wards()) {
@@ -823,11 +788,10 @@ public final class WhiteSpaceHubPanels {
                 int pw = Math.max(60, Math.round(UiApi.measure(g, UiApi.Font.LABEL, eb.shortName(), 1.04f)) + 16);
                 drawRoundedPlate(g, px - pw / 2, py - 28, pw, 21, 0x091624, 0.94f, pillRgb, 0.90f, SaoUi.PILL);
                 UiApi.text(g, UiApi.Font.LABEL, eb.shortName(), px, py - 13.8f, 0.5f, 1.04f, 0xFFFFFFFF);
-                g.flush();
-                if (++labels >= 6) break;
+                        if (++labels >= 6) break;
             }
         } else if (hasLive3D) {
-            blitRawTexture(Console3DFeedRenderer.TEXTURE_ID, vx + 1, vy + 1, vx + vw - 1, vy + vh - 1, 0f, 1f, 1f, 0f);
+            blitRawTexture(g, Console3DFeedRenderer.TEXTURE_ID, vx + 1, vy + 1, vx + vw - 1, vy + vh - 1, 0f, 1f, 1f, 0f);
 
             int refSurfaceY = snap.targetY;
             int rx = vx + vw / 2;
@@ -907,16 +871,14 @@ public final class WhiteSpaceHubPanels {
                     int pw = Math.max(60, Math.round(UiApi.measure(g, UiApi.Font.LABEL, eb.shortName(), 1.04f)) + 16);
                     drawRoundedPlate(g, px - pw / 2, py - 22, pw, 21, 0x091624, 0.94f, pillRgb, 0.90f, SaoUi.PILL);
                     UiApi.text(g, UiApi.Font.LABEL, eb.shortName(), px, py - 7.8f, 0.5f, 1.04f, 0xFFFFFFFF);
-                    g.flush();
-                    if (++labels >= 6) break;
+                                if (++labels >= 6) break;
                 }
             }
         } else {
             drawOrbitalRadarReticle(g, vx + vw / 2, vy + vh / 2, 92, CYBER_CYAN, snap.armed);
             UiApi.text(g, UiApi.Font.LABEL, "ACQUIRING 3D ORBITAL FEED...",
                     vx + vw * 0.5f, vy + vh * 0.5f + 3f, 0.5f, 0.92f, argbOpaque(CYBER_GLOW));
-            g.flush();
-        }
+            }
 
         // Top-left Lock Status Banner
         String lockBanner;
@@ -1000,12 +962,9 @@ public final class WhiteSpaceHubPanels {
                     snap.armed ? 0xFFFEE2E2 : 0xFFFFFFFF);
         }
 
-        g.flush();
     }
 
-    private static void renderRightWingFbo(Minecraft mc, PanelStateSnapshot snap, List<TargetEntry> entries) {
-        beginPanelFbo(rightFbo, WhiteSpaceLayout.RIGHT_W, WhiteSpaceLayout.RIGHT_H);
-        GuiGraphics g = new GuiGraphics(mc, PANEL_BUFFER_SOURCE);
+    private static void renderRightWingContent(GuiGraphics g, PanelStateSnapshot snap, List<TargetEntry> entries) {
 
         int w = WhiteSpaceLayout.RIGHT_W;
         int h = WhiteSpaceLayout.RIGHT_H;
@@ -1022,7 +981,6 @@ public final class WhiteSpaceHubPanels {
                 -1, 0xFFFFFFFF, resetHot);
         UiApi.text(g, UiApi.Font.MONO, snap.armed ? "ARMED" : "SAFE", w - 12f, 26f, 1f, 1.16f,
                 snap.armed ? argbOpaque(CYBER_CRIMSON) : 0xFFFFFFFF);
-        g.flush();
         SaoUi.rule(g, 12, 34, w - 24, CYBER_CYAN, 0.45f, 1.0f);
 
         // 2. Dynamic Sliders (Range with -/+ & value edit, Damage, Speed, optional Width)
@@ -1092,7 +1050,6 @@ public final class WhiteSpaceHubPanels {
                     "WIDTH", wLabel, wNorm, widthWarn ? CYBER_AMBER : CYBER_VIOLET,
                     snap.hoveredRight.kind() == RightHitKind.SLIDER_WIDTH);
         }
-        g.flush();
 
         // 2.5. Tactical Mode Toggles Row 1: [BREAK: ON/OFF]  [ERASE: ALL/OFF/LOCK]
         int ty1 = WhiteSpaceLayout.toggleRow1Y(hasWidth);
@@ -1172,7 +1129,6 @@ public final class WhiteSpaceHubPanels {
                 perSkill ? CYBER_CYAN : CYBER_EMERALD,
                 cdActive ? 0xFFFFFFFF : argbOpaque(CYBER_INK_DIM),
                 snap.hoveredRight.kind() == RightHitKind.TOGGLE_CD_SCOPE);
-        g.flush();
 
         // 2.7. Optional Beam Color Picker Swatches + [#HEX]
         if (hasColor) {
@@ -1198,8 +1154,7 @@ public final class WhiteSpaceHubPanels {
                     "#HEX", hexHot ? CYBER_CARD_SEL : CYBER_CARD, hexHot ? CYBER_GLOW : CYBER_CYAN,
                     activeRgb != 0 ? activeRgb : CYBER_CYAN,
                     hexHot ? 0xFFFFFFFF : argbOpaque(CYBER_INK), hexHot);
-            g.flush();
-        }
+            }
 
         int ruleY = WhiteSpaceLayout.rightRuleY(hasWidth, hasColor);
         SaoUi.rule(g, 14, ruleY, w - 28, CYBER_CYAN, 0.45f, 1.0f);
@@ -1257,7 +1212,6 @@ public final class WhiteSpaceHubPanels {
                 UiApi.text(g, UiApi.Font.MONO, line1, fx + 10f, footerY + footerH * 0.5f + 3.6f, 0f, l1Scale, argbOpaque(CYBER_GLOW));
             }
         }
-        g.flush();
     }
 
     public static String formatRangeLabel(TssBridge.SkillMetadata skill, float power) {
@@ -1548,32 +1502,64 @@ public final class WhiteSpaceHubPanels {
         return true;
     }
 
-    private static void beginPanelFbo(TextureTarget fbo, int logicalW, int logicalH) {
-        fbo.bindWrite(true);
-        RenderSystem.clearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        Matrix4f ortho = new Matrix4f().setOrtho(0.0f, logicalW, logicalH, 0.0f, -1000.0f, 1000.0f);
-        RenderSystem.setProjectionMatrix(ortho, VertexSorting.ORTHOGRAPHIC_Z);
+    private static void renderToPanelFbo(
+            Minecraft mc,
+            TextureTarget fbo,
+            int logicalW,
+            int logicalH,
+            Consumer<GuiGraphics> drawer
+    ) {
+        if (fbo == null || fbo.getColorTexture() == null || fbo.getColorTextureView() == null) {
+            return;
+        }
+        if (panelGuiState == null || panelGuiRenderer == null) {
+            panelGuiState = new GuiRenderState();
+            panelGuiRenderer = new GuiRenderer(
+                    panelGuiState,
+                    mc.renderBuffers().bufferSource(),
+                    mc.gameRenderer.getSubmitNodeStorage(),
+                    mc.gameRenderer.getFeatureRenderDispatcher(),
+                    List.of()
+            );
+        }
+        if (fbo.getDepthTexture() != null) {
+            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
+                    fbo.getColorTexture(), 0, fbo.getDepthTexture(), 1.0);
+        } else {
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(fbo.getColorTexture(), 0);
+        }
+
+        panelGuiState.reset();
+        GuiGraphics g = new GuiGraphics(mc, panelGuiState, 0, 0);
+        float scaleX = (float) mc.getWindow().getGuiScaledWidth() / (float) Math.max(1, logicalW);
+        float scaleY = (float) mc.getWindow().getGuiScaledHeight() / (float) Math.max(1, logicalH);
+        g.pose().pushMatrix();
+        g.pose().scale(scaleX, scaleY);
+        drawer.accept(g);
+        g.pose().popMatrix();
+
+        GpuTextureView prevColor = RenderSystem.outputColorTextureOverride;
+        GpuTextureView prevDepth = RenderSystem.outputDepthTextureOverride;
+        try {
+            RenderSystem.outputColorTextureOverride = fbo.getColorTextureView();
+            RenderSystem.outputDepthTextureOverride = fbo.getDepthTextureView();
+            panelGuiRenderer.incrementFrameNumber();
+            panelGuiRenderer.render(RenderSystem.getShaderFog());
+        } finally {
+            RenderSystem.outputColorTextureOverride = prevColor;
+            RenderSystem.outputDepthTextureOverride = prevDepth;
+        }
     }
 
-    public static void blitRawTexture(ResourceLocation tex, float x0, float y0, float x1, float y1, float u0, float vTop, float u1, float vBot) {
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, tex);
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        BufferBuilder bb = Tesselator.getInstance().getBuilder();
-        bb.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        bb.vertex(x0, y1, 0f).uv(u0, vBot).endVertex();
-        bb.vertex(x1, y1, 0f).uv(u1, vBot).endVertex();
-        bb.vertex(x1, y0, 0f).uv(u1, vTop).endVertex();
-        bb.vertex(x0, y0, 0f).uv(u0, vTop).endVertex();
-        BufferUploader.drawWithShader(bb.end());
+    public static void blitRawTexture(GuiGraphics g, Identifier tex, float x0, float y0, float x1, float y1, float u0, float vTop, float u1, float vBot) {
+        g.blit(tex, Math.round(x0), Math.round(x1), Math.round(y0), Math.round(y1), u0, u1, vTop, vBot);
     }
 
     private static void ensureFbos(Minecraft mc) {
         if (leftFbo == null) {
-            leftFbo = createRetinaFbo(WhiteSpaceLayout.LEFT_W, WhiteSpaceLayout.LEFT_H);
-            centerFbo = createRetinaFbo(WhiteSpaceLayout.CENTER_W, WhiteSpaceLayout.CENTER_H);
-            rightFbo = createRetinaFbo(WhiteSpaceLayout.RIGHT_W, WhiteSpaceLayout.RIGHT_H);
+            leftFbo = createRetinaFbo("cys_hub_left", WhiteSpaceLayout.LEFT_W, WhiteSpaceLayout.LEFT_H);
+            centerFbo = createRetinaFbo("cys_hub_center", WhiteSpaceLayout.CENTER_W, WhiteSpaceLayout.CENTER_H);
+            rightFbo = createRetinaFbo("cys_hub_right", WhiteSpaceLayout.RIGHT_W, WhiteSpaceLayout.RIGHT_H);
             invalidateHashes();
         }
         if (!texturesRegistered) {
@@ -1584,39 +1570,36 @@ public final class WhiteSpaceHubPanels {
         }
     }
 
-    private static TextureTarget createRetinaFbo(int logicalW, int logicalH) {
-        TextureTarget target = new TextureTarget(
+    private static TextureTarget createRetinaFbo(String label, int logicalW, int logicalH) {
+        return new TextureTarget(
+                label,
                 logicalW * WhiteSpaceLayout.FBO_SCALE,
                 logicalH * WhiteSpaceLayout.FBO_SCALE,
-                true,
-                Minecraft.ON_OSX
+                true
         );
-        target.setFilterMode(GL11.GL_LINEAR);
-        return target;
     }
 
     private interface FboSupplier {
         TextureTarget get();
     }
 
-    private static void registerPanelTexture(Minecraft mc, ResourceLocation id, FboSupplier sup) {
+    private static void registerPanelTexture(Minecraft mc, Identifier id, FboSupplier sup) {
         mc.getTextureManager().register(id, new AbstractTexture() {
             @Override
-            public int getId() {
+            public GpuTexture getTexture() {
                 TextureTarget t = sup.get();
-                return t != null ? t.getColorTextureId() : -1;
+                return t != null ? t.getColorTexture() : null;
             }
 
             @Override
-            public void bind() {
+            public GpuTextureView getTextureView() {
                 TextureTarget t = sup.get();
-                if (t != null) {
-                    t.bindRead();
-                }
+                return t != null ? t.getColorTextureView() : null;
             }
 
             @Override
-            public void load(ResourceManager resourceManager) {
+            public GpuSampler getSampler() {
+                return RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
             }
 
             @Override
