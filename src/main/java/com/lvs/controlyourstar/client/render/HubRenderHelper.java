@@ -7,6 +7,13 @@ import com.lvs.controlyourstar.client.render.ConsoleHubLayout.PanelPlane;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -16,6 +23,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 import java.util.List;
 import java.util.Map;
@@ -1339,15 +1347,81 @@ public final class HubRenderHelper {
         emitQuad(poseStack, tabVc, tabTl, tabBl, tabBr, tabTr, frameCol, 0f, 0f, 1f, 1f);
     }
 
+    private static final class ArmModelSet {
+        final ModelPart upperSkin;
+        final ModelPart upperSleeve;
+        final ModelPart forearmSkin;
+        final ModelPart forearmSleeve;
+
+        ArmModelSet(boolean isRight, boolean slim) {
+            float w = slim ? 3.0f : 4.0f;
+            float hx = -w * 0.5f;
+            int skinU = isRight ? 40 : 32;
+            int skinV = isRight ? 16 : 48;
+            int slvU = isRight ? 40 : 48;
+            int slvV = isRight ? 32 : 48;
+            this.upperSkin = bakeSegment(skinU, skinV, hx, w, 6.45f, false, CubeDeformation.NONE);
+            this.upperSleeve = bakeSegment(slvU, slvV, hx, w, 6.45f, false, new CubeDeformation(0.25f));
+            this.forearmSkin = bakeSegment(skinU, skinV, hx, w, 6.0f, true, CubeDeformation.NONE);
+            this.forearmSleeve = bakeSegment(slvU, slvV, hx, w, 6.0f, true, new CubeDeformation(0.25f));
+        }
+
+        private static ModelPart bakeSegment(
+                int u, int v, float hx, float w, float h, boolean isForearm, CubeDeformation deform
+        ) {
+            MeshDefinition mesh = new MeshDefinition();
+            PartDefinition root = mesh.getRoot();
+            CubeListBuilder cubes = CubeListBuilder.create();
+            if (isForearm) {
+                cubes.texOffs(u, v + 6).addBox(hx, 0.0f, -2.0f, w, h, 4.0f, deform);
+                cubes.texOffs(u, v).addBox(hx, h - 0.04f, -2.0f, w, 0.05f, 4.0f, deform);
+            } else {
+                cubes.texOffs(u, v).addBox(hx, 0.0f, -2.0f, w, h, 4.0f, deform);
+            }
+            root.addOrReplaceChild("seg", cubes, PartPose.ZERO);
+            return LayerDefinition.create(mesh, 64, 64).bakeRoot().getChild("seg");
+        }
+    }
+
+    private static ArmModelSet armRightWide;
+    private static ArmModelSet armLeftWide;
+    private static ArmModelSet armRightSlim;
+    private static ArmModelSet armLeftSlim;
+
+    private static ArmModelSet getArmModelSet(boolean isRight, boolean slim) {
+        if (isRight) {
+            if (slim) {
+                if (armRightSlim == null) armRightSlim = new ArmModelSet(true, true);
+                return armRightSlim;
+            }
+            if (armRightWide == null) armRightWide = new ArmModelSet(true, false);
+            return armRightWide;
+        }
+        if (slim) {
+            if (armLeftSlim == null) armLeftSlim = new ArmModelSet(false, true);
+            return armLeftSlim;
+        }
+        if (armLeftWide == null) armLeftWide = new ArmModelSet(false, false);
+        return armLeftWide;
+    }
+
+    private static int boostConsoleArmLight(int packedLight) {
+        int block = Math.max(12, (packedLight >>> 4) & 0xF);
+        int sky = Math.max(12, (packedLight >>> 20) & 0xF);
+        return (sky << 20) | (block << 4);
+    }
+
     /**
      * Renders both articulated 2-bone bent player arms (upper arm + forearm + outer jacket sleeve)
-     * driven by {@link ConsoleHandRig} using the live player's Minecraft skin (auto-detecting Wide vs Slim).
+     * driven by {@link ConsoleHandRig} using vanilla Minecraft {@link ModelPart} cubes with exact
+     * player skin UVs, outward normals, and world directional lighting.
      */
     public static void drawArticulatedPlayerArms(
             PoseStack poseStack,
             MultiBufferSource buffer,
             ConsoleBasis basis,
-            ConsoleHandRig.HandPose pose
+            ConsoleHandRig.HandPose pose,
+            int packedLight
     ) {
         if (pose == null || pose.visibility() <= 0.02f) {
             return;
@@ -1357,63 +1431,48 @@ public final class HubRenderHelper {
                 ? mc.player.getSkin().texture()
                 : TEX_ARMOR;
         boolean slim = mc != null && mc.player != null && mc.player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
-        int alpha = Mth.clamp(Math.round(pose.visibility() * 255.0f), 12, 255);
-        int baseCol = (alpha << 24) | 0xFFFFFF;
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
+        float alpha = Mth.clamp(pose.visibility(), 0.0f, 1.0f);
+        int armLight = boostConsoleArmLight(packedLight);
 
-        drawBentSkinArm(poseStack, vc, basis, pose.rightShoulder(), pose.rightElbow(), pose.rightHand(), true, slim, baseCol);
-        drawBentSkinArm(poseStack, vc, basis, pose.leftShoulder(), pose.leftElbow(), pose.leftHand(), false, slim, baseCol);
+        drawBentModelArm(poseStack, buffer, skinTex, basis, pose.rightShoulder(), pose.rightElbow(), pose.rightHand(), true, slim, armLight, alpha);
+        drawBentModelArm(poseStack, buffer, skinTex, basis, pose.leftShoulder(), pose.leftElbow(), pose.leftHand(), false, slim, armLight, alpha);
     }
 
-    private static void drawBentSkinArm(
+    private static void drawBentModelArm(
             PoseStack poseStack,
-            VertexConsumer vc,
+            MultiBufferSource buffer,
+            ResourceLocation skinTex,
             ConsoleBasis basis,
             Vec3 shoulder,
             Vec3 elbow,
             Vec3 hand,
             boolean isRight,
             boolean slim,
-            int argb
+            int armLight,
+            float alpha
     ) {
-        double halfW = slim ? 0.036 : 0.044;
-        double halfD = 0.044;
-        // Extend forearm 0.018m back into elbow knuckle so the bent joint never shows a seam
+        ArmModelSet models = getArmModelSet(isRight, slim);
         Vec3 foreDir = hand.subtract(elbow);
         double foreLen = foreDir.length();
-        Vec3 elbowOverlap = foreLen > 0.02 ? elbow.subtract(foreDir.scale(0.018 / foreLen)) : elbow;
+        Vec3 elbowOverlap = foreLen > 0.03 ? elbow.subtract(foreDir.scale(0.020 / foreLen)) : elbow;
 
-        // Skin UV base coordinates on standard 64x64 player skin sheet
-        int skinU = isRight ? 40 : 32;
-        int skinV = isRight ? 16 : 48;
-        int slvU = isRight ? 40 : 48;
-        int slvV = isRight ? 32 : 48;
-        int wPx = slim ? 3 : 4;
-
-        // 1. Base skin upper arm & forearm
-        drawArmSegmentBox(poseStack, vc, basis, shoulder, elbow, halfW, halfD, skinU, skinV, wPx, false, argb);
-        drawArmSegmentBox(poseStack, vc, basis, elbowOverlap, hand, halfW, halfD, skinU, skinV, wPx, true, argb);
-
-        // 2. Outer jacket sleeve overlay (+0.0045m inflation)
-        double slW = halfW + 0.0045;
-        double slD = halfD + 0.0045;
-        drawArmSegmentBox(poseStack, vc, basis, shoulder, elbow, slW, slD, slvU, slvV, wPx, false, argb);
-        drawArmSegmentBox(poseStack, vc, basis, elbowOverlap, hand, slW, slD, slvU, slvV, wPx, true, argb);
+        float armScale = 0.88f;
+        renderModelPartArmSegment(poseStack, buffer, skinTex, basis, shoulder, elbow, models.upperSkin, models.upperSleeve, armScale, armLight, alpha);
+        renderModelPartArmSegment(poseStack, buffer, skinTex, basis, elbowOverlap, hand, models.forearmSkin, models.forearmSleeve, armScale, armLight, alpha);
     }
 
-    private static void drawArmSegmentBox(
+    private static void renderModelPartArmSegment(
             PoseStack poseStack,
-            VertexConsumer vc,
+            MultiBufferSource buffer,
+            ResourceLocation skinTex,
             ConsoleBasis basis,
             Vec3 start,
             Vec3 end,
-            double hw,
-            double hh,
-            int uvBaseX,
-            int uvBaseY,
-            int wPx,
-            boolean isForearm,
-            int argb
+            ModelPart skinPart,
+            ModelPart sleevePart,
+            float armScale,
+            int armLight,
+            float alpha
     ) {
         Vec3 axis = end.subtract(start);
         double len = axis.length();
@@ -1421,43 +1480,40 @@ public final class HubRenderHelper {
             return;
         }
         Vec3 dir = axis.scale(1.0 / len);
-        Vec3 side = dir.cross(UP_AXIS);
-        if (side.lengthSqr() < 1.0e-5) {
-            side = basis.rightVec();
+        Vec3 upRef = Math.abs(dir.y) > 0.96 ? basis.forwardVec() : UP_AXIS;
+        Vec3 right = dir.cross(upRef);
+        if (right.lengthSqr() < 1.0e-6) {
+            right = basis.rightVec();
         } else {
-            side = side.normalize();
+            right = right.normalize();
         }
-        Vec3 up = side.cross(dir).normalize();
+        Vec3 armTop = right.cross(dir).normalize();
 
-        Vec3 sTl = start.add(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 sBl = start.subtract(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 sBr = start.subtract(up.scale(hh)).add(side.scale(hw));
-        Vec3 sTr = start.add(up.scale(hh)).add(side.scale(hw));
+        Vec3 colX = right.scale(-1.0);
+        Vec3 colY = dir;
+        Vec3 colZ = armTop.scale(-1.0);
+        Matrix3f rotMat = new Matrix3f(
+                (float) colX.x, (float) colX.y, (float) colX.z,
+                (float) colY.x, (float) colY.y, (float) colY.z,
+                (float) colZ.x, (float) colZ.y, (float) colZ.z
+        );
+        Quaternionf quat = new Quaternionf().setFromNormalized(rotMat);
+        float yScale = (float) (len / (6.0 / 16.0));
 
-        Vec3 eTl = end.add(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 eBl = end.subtract(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 eBr = end.subtract(up.scale(hh)).add(side.scale(hw));
-        Vec3 eTr = end.add(up.scale(hh)).add(side.scale(hw));
+        RenderType skinType = alpha >= 0.99f
+                ? RenderType.entityCutoutNoCull(skinTex)
+                : RenderType.entityTranslucent(skinTex);
+        VertexConsumer skinVc = buffer.getBuffer(skinType);
 
-        float vStart = (uvBaseY + (isForearm ? 10.0f : 4.0f)) / 64.0f;
-        float vEnd = (uvBaseY + (isForearm ? 16.0f : 10.2f)) / 64.0f;
-        float uOut0 = uvBaseX / 64.0f;
-        float uFront0 = (uvBaseX + 4.0f) / 64.0f;
-        float uIn0 = (uvBaseX + 4.0f + wPx) / 64.0f;
-        float uBack0 = (uvBaseX + 8.0f + wPx) / 64.0f;
-        float uBack1 = (uvBaseX + 8.0f + wPx * 2.0f) / 64.0f;
-
-        emitQuadShaded(poseStack, vc, sTl, eTl, eTr, sTr, argb, uFront0, vStart, uIn0, vEnd);   // top (front of arm)
-        emitQuadShaded(poseStack, vc, eBl, sBl, sBr, eBr, argb, uBack0, vEnd, uBack1, vStart); // bottom (back of arm)
-        emitQuadShaded(poseStack, vc, sTl, sBl, eBl, eTl, argb, uOut0, vStart, uFront0, vEnd); // left side
-        emitQuadShaded(poseStack, vc, eTr, eBr, sBr, sTr, argb, uIn0, vEnd, uBack0, vStart);   // right side
-        if (isForearm) {
-            float fu0 = (uvBaseX + 4.0f + wPx) / 64.0f;
-            float fu1 = (uvBaseX + 4.0f + wPx * 2.0f) / 64.0f;
-            float fv0 = uvBaseY / 64.0f;
-            float fv1 = (uvBaseY + 4.0f) / 64.0f;
-            emitQuadShaded(poseStack, vc, eTl, eBl, eBr, eTr, argb, fu0, fv0, fu1, fv1);       // fist/hand end cap
-        }
+        poseStack.pushPose();
+        poseStack.translate(start.x, start.y, start.z);
+        poseStack.mulPose(quat);
+        poseStack.scale(armScale, yScale, armScale);
+        int argb = (Mth.clamp(Math.round(alpha * 255.0f), 12, 255) << 24) | 0xFFFFFF;
+        skinPart.render(poseStack, skinVc, armLight, OverlayTexture.NO_OVERLAY, argb);
+        VertexConsumer sleeveVc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
+        sleevePart.render(poseStack, sleeveVc, armLight, OverlayTexture.NO_OVERLAY, argb);
+        poseStack.popPose();
     }
 
     /**
@@ -1471,7 +1527,8 @@ public final class HubRenderHelper {
             double targetU,
             double targetV,
             double targetY,
-            double progress
+            double progress,
+            int packedLight
     ) {
         if (progress < 0.0 || progress > 1.0) {
             return;
@@ -1480,6 +1537,7 @@ public final class HubRenderHelper {
         ResourceLocation skinTex = (mc != null && mc.player != null)
                 ? mc.player.getSkin().texture()
                 : TEX_ARMOR;
+        boolean slim = mc != null && mc.player != null && mc.player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
 
         Vec3 elbow = basis.worldPoint(targetU + 0.14, -0.82, ConsoleHubLayout.DECK_Y + 0.34).subtract(refOrigin);
         Vec3 hoverPt = basis.worldPoint(targetU, targetV, targetY + 0.17).subtract(refOrigin);
@@ -1507,41 +1565,10 @@ public final class HubRenderHelper {
         if (len < 0.05) {
             return;
         }
-        Vec3 dir = axis.scale(1.0 / len);
-        Vec3 upGuess = new Vec3(0.0, 1.0, 0.0);
-        Vec3 side = dir.cross(upGuess);
-        if (side.lengthSqr() < 1.0e-5) {
-            side = basis.rightVec();
-        } else {
-            side = side.normalize();
-        }
-        Vec3 up = side.cross(dir).normalize();
-
-        double armLen = Math.min(0.42, len);
-        Vec3 backStart = handPos.subtract(dir.scale(armLen));
-        double hw = 0.044;
-        double hh = 0.044;
-
-        Vec3 sTl = backStart.add(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 sBl = backStart.subtract(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 sBr = backStart.subtract(up.scale(hh)).add(side.scale(hw));
-        Vec3 sTr = backStart.add(up.scale(hh)).add(side.scale(hw));
-
-        Vec3 eTl = handPos.add(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 eBl = handPos.subtract(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 eBr = handPos.subtract(up.scale(hh)).add(side.scale(hw));
-        Vec3 eTr = handPos.add(up.scale(hh)).add(side.scale(hw));
-
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
-        // Right-arm sleeve/skin UVs on standard 64x64 player skin texture
-        float u0 = 44f / 64f, u1 = 48f / 64f, v0 = 20f / 64f, v1 = 32f / 64f;
-        float fu0 = 44f / 64f, fu1 = 48f / 64f, fv0 = 16f / 64f, fv1 = 20f / 64f;
-        emitQuad(poseStack, vc, sTl, eTl, eTr, sTr, 0xFFFFFFFF, u0, v0, u1, v1); // top
-        emitQuad(poseStack, vc, eBl, sBl, sBr, eBr, 0xFFD8DEE9, u0, v0, u1, v1); // bottom
-        emitQuad(poseStack, vc, sTl, sBl, eBl, eTl, 0xFFECEFF4, u0, v0, u1, v1); // left
-        emitQuad(poseStack, vc, eTr, eBr, sBr, sTr, 0xFFE5E9F0, u0, v0, u1, v1); // right
-        emitQuad(poseStack, vc, eTl, eBl, eBr, eTr, 0xFFFFFFFF, fu0, fv0, fu1, fv1); // fist tip
-        emitQuad(poseStack, vc, sTr, sBr, sBl, sTl, 0xFFCBD5E1, fu0, fv0, fu1, fv1); // elbow cap
+        Vec3 backStart = handPos.subtract(axis.scale(Math.min(0.42, len) / len));
+        ArmModelSet models = getArmModelSet(true, slim);
+        renderModelPartArmSegment(poseStack, buffer, skinTex, basis, backStart, handPos,
+                models.forearmSkin, models.forearmSleeve, 0.72f, boostConsoleArmLight(packedLight), 1.0f);
     }
 
     /**
@@ -1555,7 +1582,8 @@ public final class HubRenderHelper {
             ConsoleBasis basis,
             double targetU,
             double targetV,
-            double shot2Progress
+            double shot2Progress,
+            int packedLight
     ) {
         if (shot2Progress < 0.0 || shot2Progress > 1.0) {
             return;
@@ -1564,8 +1592,8 @@ public final class HubRenderHelper {
         ResourceLocation skinTex = (mc != null && mc.player != null)
                 ? mc.player.getSkin().texture()
                 : TEX_ARMOR;
+        boolean slim = mc != null && mc.player != null && mc.player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
 
-        // Anchor elbow on the operator/right-foreground side so it frames cleanly opposite the left-side camera
         Vec3 elbow = basis.worldPoint(targetU + 0.18, targetV - 0.52, ConsoleHubLayout.DECK_Y + 0.44).subtract(refOrigin);
         Vec3 highHover = basis.worldPoint(targetU + 0.02, targetV - 0.03, ConsoleHubLayout.DECK_Y + 0.24).subtract(refOrigin);
         Vec3 lowHover = basis.worldPoint(targetU, targetV, ConsoleHubLayout.DECK_Y + 0.135).subtract(refOrigin);
@@ -1573,15 +1601,12 @@ public final class HubRenderHelper {
 
         Vec3 handPos;
         if (shot2Progress < 0.16) {
-            // Seamless match-cut continuation from Shot 1's lowering hand
             double k = smoothStep(shot2Progress / 0.16);
             handPos = highHover.lerp(lowHover, k);
         } else if (shot2Progress < 0.44) {
-            // Firm downward press onto the Launch/Gravitia plunger cap (synchronized with ticks 14..18)
             double k = smoothStep((shot2Progress - 0.16) / 0.28);
             handPos = lowHover.lerp(pressedPt, k);
         } else {
-            // Hold pressed with slight tactile recoil settle
             double settle = Math.sin(Math.min(1.0, (shot2Progress - 0.44) / 0.35) * Math.PI) * 0.008;
             handPos = pressedPt.add(0.0, settle, 0.0);
         }
@@ -1591,40 +1616,10 @@ public final class HubRenderHelper {
         if (len < 0.05) {
             return;
         }
-        Vec3 dir = axis.scale(1.0 / len);
-        Vec3 upGuess = new Vec3(0.0, 1.0, 0.0);
-        Vec3 side = dir.cross(upGuess);
-        if (side.lengthSqr() < 1.0e-5) {
-            side = basis.rightVec();
-        } else {
-            side = side.normalize();
-        }
-        Vec3 up = side.cross(dir).normalize();
-
-        double armLen = Math.min(0.56, len);
-        Vec3 backStart = handPos.subtract(dir.scale(armLen));
-        double hw = 0.052;
-        double hh = 0.052;
-
-        Vec3 sTl = backStart.add(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 sBl = backStart.subtract(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 sBr = backStart.subtract(up.scale(hh)).add(side.scale(hw));
-        Vec3 sTr = backStart.add(up.scale(hh)).add(side.scale(hw));
-
-        Vec3 eTl = handPos.add(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 eBl = handPos.subtract(up.scale(hh)).subtract(side.scale(hw));
-        Vec3 eBr = handPos.subtract(up.scale(hh)).add(side.scale(hw));
-        Vec3 eTr = handPos.add(up.scale(hh)).add(side.scale(hw));
-
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
-        float u0 = 44f / 64f, u1 = 48f / 64f, v0 = 20f / 64f, v1 = 32f / 64f;
-        float fu0 = 44f / 64f, fu1 = 48f / 64f, fv0 = 16f / 64f, fv1 = 20f / 64f;
-        emitQuad(poseStack, vc, sTl, eTl, eTr, sTr, 0xFFFFFFFF, u0, v0, u1, v1);
-        emitQuad(poseStack, vc, eBl, sBl, sBr, eBr, 0xFFD8DEE9, u0, v0, u1, v1);
-        emitQuad(poseStack, vc, sTl, sBl, eBl, eTl, 0xFFECEFF4, u0, v0, u1, v1);
-        emitQuad(poseStack, vc, eTr, eBr, sBr, sTr, 0xFFE5E9F0, u0, v0, u1, v1);
-        emitQuad(poseStack, vc, eTl, eBl, eBr, eTr, 0xFFFFFFFF, fu0, fv0, fu1, fv1);
-        emitQuad(poseStack, vc, sTr, sBr, sBl, sTl, 0xFFCBD5E1, fu0, fv0, fu1, fv1);
+        Vec3 backStart = handPos.subtract(axis.scale(Math.min(0.50, len) / len));
+        ArmModelSet models = getArmModelSet(true, slim);
+        renderModelPartArmSegment(poseStack, buffer, skinTex, basis, backStart, handPos,
+                models.forearmSkin, models.forearmSleeve, 0.78f, boostConsoleArmLight(packedLight), 1.0f);
     }
 
     private static double smoothStep(double t) {
