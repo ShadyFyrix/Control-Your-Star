@@ -15,6 +15,9 @@
   - Fixed TSS Gravitia's `duration() == 0` estimation (`2160` ticks) and server/client watchdogs (`2400` ticks) so the full 32.4s–105.9s planetary sequence plays uninterrupted.
   - Eliminated PRESS→STRIKE_LIVE cutscene race, preserved `Clock`-synced shots without trimming, prevented fallback observation override, and kept player chunks anchored during Gravitia.
   - Extended `CINE: OFF` cutscene suppression to `120s` across both the Orbital Console and SAT CAM.
+- **HUB Rendering & Memory Optimizations**:
+  - Added 500ms snapshot TTL & nearest-console priority to `WhiteSpaceHubPanels` so off-screen consoles do zero FBO work, raised idle world Center FBO interval (`150ms` → `400ms`), and cached the Target Directory (`250ms` open / `1000ms` idle).
+  - Added 32-block detail LOD culling in `OrbitalConsoleRenderer` for sub-pixel desk switches & glass overlays, precomputed trig LUTs + shared row vertices for the Black-Hole Singularity sphere (eliminating ~4,200 trig calls/frame), and removed per-entity array allocations & `Math.hypot` sorting in `LiveTacticalMapRenderer` with adaptive idle chunk-scan budgets.
 - **Redesigned 3D Quantum Plasma Core, Black-Hole Gravitia Vault & Corner Brackets**:
   - Rebuilt **Quantum Plasma Core** with 4 machined copper/titanium corner emitter pylons, a floating faceted 3D octahedron energy crystal, and dual counter-rotating 3D metallic gyroscopic containment rings.
   - Rebuilt **SS-06 Gravitia Vault** with armored satin-titanium/matte interlocking blast doors & brushed-copper locking jaws that retract cleanly (96%) without protruding bars, a stepped octagonal crucible plinth, and a true **Black-Hole Singularity Core** (event horizon sphere, luminous tilted accretion disk, twin relativistic polar jets, and counter-rotating machined Titanium/Copper Dyson rings).

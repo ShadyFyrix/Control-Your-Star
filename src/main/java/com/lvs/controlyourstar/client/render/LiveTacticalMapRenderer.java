@@ -51,7 +51,13 @@ public final class LiveTacticalMapRenderer {
 
     private static final int MAX_CACHED_CHUNKS = 512;
     private static final int MAX_CHUNKS_SCANNED_PER_FRAME = 4;
+    private static final int IDLE_CHUNKS_SCANNED_PER_FRAME = 2;
     private static final long CHUNK_STALE_TICKS = 60L;
+    private static final long IDLE_CHUNK_STALE_TICKS = 200L;
+
+    private static final BlockPos.MutableBlockPos SCRATCH_CURSOR = new BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos SCRATCH_PROBE = new BlockPos.MutableBlockPos();
+    private static final int[] SCRATCH_PREV_HEIGHTS = new int[16];
 
     private static final class CachedChunk {
         final int[] argb = new int[256];
@@ -199,19 +205,27 @@ public final class LiveTacticalMapRenderer {
         List<S2CLive3DPacket.EntityEntry> out = new ArrayList<>();
         Set<String> seenNames = new HashSet<>();
         if (mc != null && mc.level != null) {
+            double bpp = blocksPerPixel(zoom);
+            double invSpanX = 1.0 / (MAP_W * bpp);
+            double invSpanZ = 1.0 / (MAP_H * bpp);
             List<Entity> candidates = new ArrayList<>();
             for (Entity e : mc.level.entitiesForRendering()) {
                 if (!(e instanceof LivingEntity living) || !living.isAlive()) {
                     continue;
                 }
-                double[] uv = projectWorldToViewport(e.getX(), e.getZ());
-                if (uv[0] < -0.02 || uv[0] > 1.02 || uv[1] < -0.02 || uv[1] > 1.02) {
+                double u = 0.5 + (e.getX() - viewCenterX) * invSpanX;
+                double v = 0.5 + (e.getZ() - viewCenterZ) * invSpanZ;
+                if (u < -0.02 || u > 1.02 || v < -0.02 || v > 1.02) {
                     continue;
                 }
                 candidates.add(e);
             }
             candidates.sort(Comparator.comparingInt((Entity e) -> entityPriority(e))
-                    .thenComparingDouble(e -> Math.hypot(e.getX() - viewCenterX, e.getZ() - viewCenterZ)));
+                    .thenComparingDouble(e -> {
+                        double dx = e.getX() - viewCenterX;
+                        double dz = e.getZ() - viewCenterZ;
+                        return dx * dx + dz * dz;
+                    }));
 
             for (Entity e : candidates) {
                 if (out.size() >= maxCount) {
@@ -319,10 +333,12 @@ public final class LiveTacticalMapRenderer {
         maxCz = Math.min(maxCz, centerCz + 16);
 
         long gameTime = level.getGameTime();
-        int remaining = MAX_CHUNKS_SCANNED_PER_FRAME;
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
-        int[] prevRowHeights = new int[16];
+        boolean screenOpen = com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen.isScreenOpen();
+        int remaining = screenOpen ? MAX_CHUNKS_SCANNED_PER_FRAME : IDLE_CHUNKS_SCANNED_PER_FRAME;
+        long staleTicks = screenOpen ? CHUNK_STALE_TICKS : IDLE_CHUNK_STALE_TICKS;
+        BlockPos.MutableBlockPos cursor = SCRATCH_CURSOR;
+        BlockPos.MutableBlockPos probe = SCRATCH_PROBE;
+        int[] prevRowHeights = SCRATCH_PREV_HEIGHTS;
 
         // Scan spirals or rings from center outwards so the center screen fills instantaneously
         int maxRadius = Math.max(Math.max(centerCx - minCx, maxCx - centerCx), Math.max(centerCz - minCz, maxCz - centerCz));
@@ -343,7 +359,7 @@ public final class LiveTacticalMapRenderer {
                     }
                     long key = ChunkPos.asLong(cx, cz);
                     CachedChunk existing = CHUNK_CACHE.getAndMoveToFirst(key);
-                    if (existing != null && (gameTime - existing.updatedTick) <= CHUNK_STALE_TICKS) {
+                    if (existing != null && (gameTime - existing.updatedTick) <= staleTicks) {
                         continue;
                     }
                     CachedChunk entry = existing != null ? existing : new CachedChunk();

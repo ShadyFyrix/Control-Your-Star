@@ -157,8 +157,11 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         float powerUp = SupercomputerAnimState.lerpPowerUp(anim, partialTick);
 
         Minecraft mcLod = Minecraft.getInstance();
-        boolean withinAmbientLod = mcLod == null || mcLod.player == null
-                || mcLod.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 576.0;
+        double distSq = (mcLod != null && mcLod.player != null)
+                ? mcLod.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)
+                : 0.0;
+        boolean withinAmbientLod = distSq <= 576.0;
+        boolean withinDetailLod = distSq <= 1024.0;
 
         if (cinematicOwnsDesk) {
             HubRenderHelper.drawProjectorBeams(poseStack, buffer, refOrigin, basis, remoteLinked, armed, timeSec);
@@ -233,7 +236,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
             renderDockedRemoteItem(poseStack, collector, dockedRemoteState, refOrigin, basis, facing, activeRemote, be, anim, dockBayOpen, partialTick);
 
             activeScreen.requestActiveRendererFeed();
-            WhiteSpaceHubPanels.requestUpdate(activeScreen.buildPanelSnapshot(timeSec));
+            WhiteSpaceHubPanels.requestUpdate(activeScreen.buildPanelSnapshot(timeSec), true, distSq);
 
             HubRenderHelper.drawHubPanelsFromFbo(
                     poseStack, buffer, refOrigin, basis,
@@ -280,77 +283,78 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 : 0x38BDF8;
         double worldAzimuth = computeTargetAzimuthRad(basis, pos, be.getTargetX(), be.getTargetZ());
 
-        HubRenderHelper.DeckAnimParams worldDeckParams = new HubRenderHelper.DeckAnimParams(
-                remoteLinked, armed, ClientConsoleState.isAllowGravitia(),
-                false, false, false, false, false, false, false, false,
-                false, hasActiveStrikes,
-                worldArmAnim, launchIsGrav ? 0.0 : pressProgress, launchIsGrav ? pressProgress : 0.0,
-                worldJogAngle,
-                dockAnim, dockBayOpen, dockInsertProg,
-                gravHatchAnim, abortPressAnim, keypadPressAnim,
-                shockwaveProg, anim.shockwaveIsGravitia, timeSec, false,
-                worldAzimuth, worldPowerNorm, worldSkillCol, anim.ctxOmegaStep
-        );
-        HubRenderHelper.drawPhysicalDeckHardware(poseStack, buffer, refOrigin, basis, worldDeckParams);
-        HubRenderHelper.drawRearSwitchboardHardware(poseStack, buffer, refOrigin, basis,
-                new HubRenderHelper.RearSwitchState(
-                        false,
-                        be.isBreakBlocks(),
-                        be.isEraseAll(),
-                        worldSk == null || worldSk.erasureAllowed(),
-                        be.isFilmsForAll(),
-                        ClientRimulibIntegration.isConsoleCutscenesEnabled(),
-                        -1,
-                        rearPressAnim,
-                        anim.rearPressU,
-                        anim.rearPressV,
-                        timeSec
-                ));
+        if (withinDetailLod) {
+            HubRenderHelper.DeckAnimParams worldDeckParams = new HubRenderHelper.DeckAnimParams(
+                    remoteLinked, armed, ClientConsoleState.isAllowGravitia(),
+                    false, false, false, false, false, false, false, false,
+                    false, hasActiveStrikes,
+                    worldArmAnim, launchIsGrav ? 0.0 : pressProgress, launchIsGrav ? pressProgress : 0.0,
+                    worldJogAngle,
+                    dockAnim, dockBayOpen, dockInsertProg,
+                    gravHatchAnim, abortPressAnim, keypadPressAnim,
+                    shockwaveProg, anim.shockwaveIsGravitia, timeSec, false,
+                    worldAzimuth, worldPowerNorm, worldSkillCol, anim.ctxOmegaStep
+            );
+            HubRenderHelper.drawPhysicalDeckHardware(poseStack, buffer, refOrigin, basis, worldDeckParams);
+            HubRenderHelper.drawRearSwitchboardHardware(poseStack, buffer, refOrigin, basis,
+                    new HubRenderHelper.RearSwitchState(
+                            false,
+                            be.isBreakBlocks(),
+                            be.isEraseAll(),
+                            worldSk == null || worldSk.erasureAllowed(),
+                            be.isFilmsForAll(),
+                            ClientRimulibIntegration.isConsoleCutscenesEnabled(),
+                            -1,
+                            rearPressAnim,
+                            anim.rearPressU,
+                            anim.rearPressV,
+                            timeSec
+                    ));
+        }
 
         renderDockedRemoteItem(poseStack, collector, dockedRemoteState, refOrigin, basis, facing, remote, be, anim, dockBayOpen, partialTick);
 
         // 2. Idle in-world hologram uses 60 FPS 2D heightmap cache (zero 3D PIP GPU drain)
-        Minecraft mc = Minecraft.getInstance();
-        if (mc != null && mc.player != null && mc.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 576.0) {
+        if (withinAmbientLod) {
             LiveTacticalMapRenderer.requestUpdate(pos, be.getTargetX(), be.getTargetZ());
+            WhiteSpaceHubPanels.requestUpdate(new WhiteSpaceHubPanels.PanelStateSnapshot(
+                    pos,
+                    be,
+                    be.getTargetX(),
+                    be.getTargetY(),
+                    be.getTargetZ(),
+                    be.isAutoSurfaceY(),
+                    be.getSelectedSkillIndex(),
+                    be.getPower(),
+                    be.getDamage(),
+                    be.getSpeed(),
+                    remoteLinked,
+                    armed,
+                    be.isBreakBlocks(),
+                    be.isEraseAll(),
+                    ClientConsoleState.isAllowGravitia(),
+                    false,
+                    be.getTargetX(),
+                    be.getTargetZ(),
+                    2,
+                    false,
+                    0, 64, 0,
+                    false,
+                    -1,
+                    CenterHitKind.NONE,
+                    new RightHit(RightHitKind.NONE, -1),
+                    0,
+                    timeSec,
+                    true,
+                    be.getTargetX() + ", " + (be.isAutoSurfaceY() ? "AUTO" : be.getTargetY()) + ", " + be.getTargetZ(),
+                    0.0f,
+                    be.getWidth(),
+                    be.getColor(),
+                    be.isFilmsForAll(),
+                    ClientRimulibIntegration.isConsoleCutscenesEnabled(),
+                    0
+            ), false, distSq);
         }
-        WhiteSpaceHubPanels.requestUpdate(new WhiteSpaceHubPanels.PanelStateSnapshot(
-                pos,
-                be,
-                be.getTargetX(),
-                be.getTargetY(),
-                be.getTargetZ(),
-                be.isAutoSurfaceY(),
-                be.getSelectedSkillIndex(),
-                be.getPower(),
-                be.getDamage(),
-                be.getSpeed(),
-                remoteLinked,
-                armed,
-                be.isBreakBlocks(),
-                be.isEraseAll(),
-                ClientConsoleState.isAllowGravitia(),
-                false,
-                be.getTargetX(),
-                be.getTargetZ(),
-                2,
-                false,
-                0, 64, 0,
-                false,
-                -1,
-                CenterHitKind.NONE,
-                new RightHit(RightHitKind.NONE, -1),
-                0,
-                timeSec,
-                true,
-                be.getTargetX() + ", " + (be.isAutoSurfaceY() ? "AUTO" : be.getTargetY()) + ", " + be.getTargetZ(),
-                0.0f,
-                be.getWidth(),
-                be.getColor(),
-                be.isFilmsForAll(),
-                ClientRimulibIntegration.isConsoleCutscenesEnabled(),
-                0
-        ));
 
         List<TssBridge.SkillMetadata> skills = ClientConsoleState.getSkills();
         HubRenderHelper.drawHubPanelsFromFbo(
@@ -358,9 +362,11 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 skills, be.getSelectedSkillIndex(), -1, null, armed, bootSweep, remoteLinked, 0, true
         );
 
-        HubRenderHelper.drawPhysicalDeckOverlayGlass(
-                poseStack, buffer, refOrigin, basis, worldArmAnim, false
-        );
+        if (withinDetailLod) {
+            HubRenderHelper.drawPhysicalDeckOverlayGlass(
+                    poseStack, buffer, refOrigin, basis, worldArmAnim, false
+            );
+        }
         HubRenderHelper.drawProjectorBeams(poseStack, buffer, refOrigin, basis, remoteLinked, armed, timeSec);
         HubRenderHelper.drawSupercomputerCoreAndVents(
                 poseStack, buffer, refOrigin, basis,
