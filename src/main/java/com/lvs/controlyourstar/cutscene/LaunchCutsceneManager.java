@@ -48,6 +48,7 @@ public final class LaunchCutsceneManager {
     public static final int CLIENT_PRESS_TIMEOUT_TICKS = PRESS_DURATION_TICKS + 100;
     public static final int AFTERMATH_MAX_TICKS = 40;
     public static final int SESSION_MAX_TOTAL_TICKS = 600;
+    public static final int GRAVITIA_SESSION_MAX_TOTAL_TICKS = 2400;
 
     public static boolean isPlayerCloseupPose(Vec3 camPos, Vec3 playerFeet) {
         if (camPos == null || playerFeet == null) {
@@ -105,6 +106,7 @@ public final class LaunchCutsceneManager {
         public final boolean fromDesk;
         public final boolean breakBlocks;
         public final boolean eraseAll;
+        public final boolean isGravitia;
 
         public volatile Phase phase = Phase.PRESS;
         public volatile int phaseTicks = 0;
@@ -137,7 +139,8 @@ public final class LaunchCutsceneManager {
                 boolean confirmGravitia,
                 boolean fromDesk,
                 boolean breakBlocks,
-                boolean eraseAll
+                boolean eraseAll,
+                boolean isGravitia
         ) {
             this.playerId = playerId;
             this.consolePos = consolePos;
@@ -161,6 +164,7 @@ public final class LaunchCutsceneManager {
             this.fromDesk = fromDesk;
             this.breakBlocks = breakBlocks;
             this.eraseAll = eraseAll;
+            this.isGravitia = isGravitia;
             this.focusX = targetX + 0.5;
             this.focusY = targetY + 42.0;
             this.focusZ = targetZ + 0.5;
@@ -200,7 +204,8 @@ public final class LaunchCutsceneManager {
         }
         LaunchSession existing = SESSIONS.get(player.getUUID());
         if (existing != null) {
-            if (existing.totalTicks > 300) {
+            int staleThreshold = existing.isGravitia ? 2200 : 300;
+            if (existing.totalTicks > staleThreshold) {
                 ControlYourStar.LOGGER.warn("Replacing stale launch session ({} ticks) for {}",
                         existing.totalTicks, player.getGameProfile().getName());
                 finish(player, false);
@@ -273,6 +278,7 @@ public final class LaunchCutsceneManager {
         int resolvedY = resolveSurfaceY(level, tx, console.getTargetY(), tz, console.isAutoSurfaceY());
 
         var skill = TssBridge.getSkill(launchSkillIndex);
+        boolean isGravitia = forceGravitia || (skill != null && "gravitia".equalsIgnoreCase(skill.id()));
         int skillColor = forceGravitia
                 ? (skill != null ? skill.color() : 0xA855F7)
                 : (console.getColor() != 0 ? console.getColor() : (skill != null ? skill.color() : 0x38BDF8));
@@ -335,7 +341,9 @@ public final class LaunchCutsceneManager {
         if (!bodyChunk.equals(consoleChunk)) {
             cache.addRegionTicket(LAUNCH_ANCHOR_TICKET, bodyChunk, 2, bodyChunk);
         }
-        cache.addRegionTicket(LAUNCH_PRELOAD_TICKET, targetChunk, 2, targetChunk);
+        if (!isGravitia) {
+            cache.addRegionTicket(LAUNCH_PRELOAD_TICKET, targetChunk, 2, targetChunk);
+        }
 
         LaunchSession session = new LaunchSession(
                 player.getUUID(),
@@ -359,7 +367,8 @@ public final class LaunchCutsceneManager {
                 confirmGravitia,
                 fromDesk,
                 breakBlocks,
-                eraseAll
+                eraseAll,
+                isGravitia
         );
         SESSIONS.put(player.getUUID(), session);
 
@@ -508,9 +517,9 @@ public final class LaunchCutsceneManager {
 
             session.phaseTicks++;
             session.totalTicks++;
-            if (session.totalTicks >= SESSION_MAX_TOTAL_TICKS) {
-                ControlYourStar.LOGGER.warn("Launch session watchdog expired after {} ticks (phase={}) for {}; cleaning up",
-                        session.totalTicks, session.phase, player.getGameProfile().getName());
+            if (session.totalTicks >= computeSessionWatchdogTicks(session.isGravitia)) {
+                ControlYourStar.LOGGER.warn("Launch session watchdog expired after {} ticks (phase={}, gravitia={}) for {}; cleaning up",
+                        session.totalTicks, session.phase, session.isGravitia, player.getGameProfile().getName());
                 finish(player, true);
                 continue;
             }
@@ -522,7 +531,7 @@ public final class LaunchCutsceneManager {
                     }
                 }
                 case STRIKE_LIVE -> {
-                    if (session.phaseTicks % 15 == 0) {
+                    if (!session.isGravitia && session.phaseTicks % 15 == 0) {
                         level.getChunkSource().addRegionTicket(LAUNCH_PRELOAD_TICKET, session.targetChunk, 2, session.targetChunk);
                     }
                     if (session.streamingTarget && session.phaseTicks % 10 == 0) {
@@ -530,17 +539,29 @@ public final class LaunchCutsceneManager {
                     }
 
                     boolean active = TssBridge.isStrikeActive(session.skillIndex, player.getUUID());
-                    if (session.phaseTicks >= 25 && (!active || session.phaseTicks >= Math.max(100, session.estDurationTicks + 25))) {
+                    int minGrace = session.isGravitia ? 60 : 25;
+                    int maxStrikeTicks = session.isGravitia
+                            ? Math.max(2200, session.estDurationTicks + 40)
+                            : Math.max(100, session.estDurationTicks + 25);
+                    if (session.phaseTicks >= minGrace && (!active || session.phaseTicks >= maxStrikeTicks)) {
                         session.phase = Phase.AFTERMATH;
                         session.phaseTicks = 0;
-                        session.streamingTarget = true;
-                        session.focusX = session.targetX + 0.5;
-                        session.focusY = session.targetY + 42.0;
-                        session.focusZ = session.targetZ + 0.5;
-                        level.getChunkSource().addRegionTicket(LAUNCH_PRELOAD_TICKET, session.targetChunk, 2, session.targetChunk);
-                        level.getChunkSource().chunkMap.move(player);
-                        // Pre-push fresh 1:1 zoomed crater radar map before pulling out of the console monitor
-                        ServerMapScanner.handleTileRequest(player, session.targetX, session.targetZ, 1, true);
+                        if (session.isGravitia) {
+                            session.streamingTarget = false;
+                            session.focusX = session.consolePos.getX() + 0.5;
+                            session.focusY = session.consolePos.getY() + 1.0;
+                            session.focusZ = session.consolePos.getZ() + 0.5;
+                            level.getChunkSource().chunkMap.move(player);
+                        } else {
+                            session.streamingTarget = true;
+                            session.focusX = session.targetX + 0.5;
+                            session.focusY = session.targetY + 42.0;
+                            session.focusZ = session.targetZ + 0.5;
+                            level.getChunkSource().addRegionTicket(LAUNCH_PRELOAD_TICKET, session.targetChunk, 2, session.targetChunk);
+                            level.getChunkSource().chunkMap.move(player);
+                            // Pre-push fresh 1:1 zoomed crater radar map before pulling out of the console monitor
+                            ServerMapScanner.handleTileRequest(player, session.targetX, session.targetZ, 1, true);
+                        }
                         ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.aftermath(
                                 session.consolePos, session.targetX, session.targetY, session.targetZ,
                                 session.skillTitle, session.color, session.fromDesk));
@@ -610,10 +631,17 @@ public final class LaunchCutsceneManager {
         session.estDurationTicks = Math.max(40, result.durationTicks());
         session.phase = Phase.STRIKE_LIVE;
         session.phaseTicks = 0;
-        session.streamingTarget = true;
-        session.focusX = session.targetX + 0.5;
-        session.focusY = session.targetY + 42.0;
-        session.focusZ = session.targetZ + 0.5;
+        if (session.isGravitia) {
+            session.streamingTarget = false;
+            session.focusX = session.consolePos.getX() + 0.5;
+            session.focusY = session.consolePos.getY() + 1.0;
+            session.focusZ = session.consolePos.getZ() + 0.5;
+        } else {
+            session.streamingTarget = true;
+            session.focusX = session.targetX + 0.5;
+            session.focusY = session.targetY + 42.0;
+            session.focusZ = session.targetZ + 0.5;
+        }
         level.getChunkSource().chunkMap.move(player);
 
         ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.strikeLive(
@@ -695,12 +723,24 @@ public final class LaunchCutsceneManager {
 
     // ---- Pure Helpers (tested via JUnit 5) ----
 
+    public static int computeSessionWatchdogTicks(boolean isGravitia) {
+        return isGravitia ? GRAVITIA_SESSION_MAX_TOTAL_TICKS : SESSION_MAX_TOTAL_TICKS;
+    }
+
+    public static int computeStrikeLiveHardLimitTicks(int estimatedTicks, boolean isGravitia) {
+        return isGravitia ? Math.max(2200, estimatedTicks + 80) : Math.max(180, estimatedTicks + 80);
+    }
+
     public static boolean isClientPressTimedOut(int phaseTicks) {
         return phaseTicks > CLIENT_PRESS_TIMEOUT_TICKS;
     }
 
     public static boolean isClientStrikeLiveTimedOut(int phaseTicks, int estimatedTicks) {
-        return phaseTicks > Math.max(180, estimatedTicks + 80);
+        return isClientStrikeLiveTimedOut(phaseTicks, estimatedTicks, false);
+    }
+
+    public static boolean isClientStrikeLiveTimedOut(int phaseTicks, int estimatedTicks, boolean isGravitia) {
+        return phaseTicks > computeStrikeLiveHardLimitTicks(estimatedTicks, isGravitia);
     }
 
     public static float computeButtonPressProgress(float tickInPress) {

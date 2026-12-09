@@ -75,6 +75,8 @@ public final class ClientLaunchCutscene {
     private static int estStrikeTicks = 120;
     private static boolean aftermathQueued = false;
     private static boolean sawTssCutscene = false;
+    private static boolean sawExternalDuringPress = false;
+    private static boolean isGravitiaLaunch = false;
     private static int tssCutsceneEndedTicks = 0;
     private static boolean lastStreamTarget = false;
     private static int exitGraceTicks = 0;
@@ -239,6 +241,7 @@ public final class ClientLaunchCutscene {
                 estStrikeTicks = 120;
                 aftermathQueued = false;
                 sawTssCutscene = false;
+                sawExternalDuringPress = false;
                 tssCutsceneEndedTicks = 0;
                 lastStreamTarget = false;
                 exitGraceTicks = 0;
@@ -256,8 +259,8 @@ public final class ClientLaunchCutscene {
                 CutsceneDirector.setEnabled(true);
                 CutsceneDirector.setAutomatic(true);
 
-                boolean isGravLaunch = skillTitle != null && skillTitle.toLowerCase(java.util.Locale.ROOT).contains("gravitia");
-                SupercomputerAnimState.setActiveLaunchIsGravitia(isGravLaunch);
+                isGravitiaLaunch = skillTitle != null && skillTitle.toLowerCase(java.util.Locale.ROOT).contains("gravitia");
+                SupercomputerAnimState.setActiveLaunchIsGravitia(isGravitiaLaunch);
 
                 // Always transition to the 3rd-person Hero Operator + Console Launch Cutscene showing the full player!
                 CinematicCompat.dropActiveScene();
@@ -275,6 +278,8 @@ public final class ClientLaunchCutscene {
                 accentColor = pkt.color() != 0 ? pkt.color() : 0x38BDF8;
                 startedFromDesk = pkt.fromDesk();
                 estStrikeTicks = Math.max(40, pkt.estTicks());
+                isGravitiaLaunch = isGravitiaLaunch
+                        || (skillTitle != null && skillTitle.toLowerCase(java.util.Locale.ROOT).contains("gravitia"));
 
                 // Drop desk scene & only clear our intro cutscene so TSS's cutscene runs uninterrupted
                 CinematicCompat.dropActiveScene();
@@ -286,10 +291,10 @@ public final class ClientLaunchCutscene {
 
                 phase = Phase.STRIKE_LIVE;
                 phaseTicks = 0;
-                sawTssCutscene = CutsceneDirector.active() || ClientHooks.staged();
+                sawTssCutscene = sawExternalDuringPress || CutsceneDirector.active() || ClientHooks.staged();
                 tssCutsceneEndedTicks = 0;
-                lastStreamTarget = true;
-                suppressCastPoseUntilMs = System.currentTimeMillis() + 4500L;
+                lastStreamTarget = !isGravitiaLaunch;
+                suppressCastPoseUntilMs = System.currentTimeMillis() + (isGravitiaLaunch ? 120_000L : 4500L);
             }
             case AFTERMATH -> {
                 if (phase == Phase.IDLE || phase == Phase.AFTERMATH) {
@@ -372,6 +377,8 @@ public final class ClientLaunchCutscene {
         phaseTicks = 0;
         aftermathQueued = false;
         sawTssCutscene = false;
+        sawExternalDuringPress = false;
+        isGravitiaLaunch = false;
         tssCutsceneEndedTicks = 0;
         activeOurCutscene = null;
         trimmedCutsceneRef = new WeakReference<>(null);
@@ -412,18 +419,23 @@ public final class ClientLaunchCutscene {
             tssCutsceneEndedTicks++;
         }
 
-        // Only play fallback watch camera if TSS didn't start a cutscene within 20 ticks
-        if (phaseTicks == 20 && !sawTssCutscene && !tssPlaying) {
+        // Only play fallback watch camera for non-Gravitia strikes if TSS didn't start a cutscene within 20 ticks
+        if (!isGravitiaLaunch && phaseTicks == 20 && !sawTssCutscene && !tssPlaying) {
             playFallbackTargetObservation();
         }
 
         if (phaseTicks % 4 == 0) {
-            Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
-            Vec3 consoleCenter = Vec3.atCenterOf(consolePos);
+            boolean shouldStream;
             Vec3 targetCenter = new Vec3(targetX + 0.5, targetY, targetZ + 0.5);
-            double distConsoleSq = camPos.distanceToSqr(consoleCenter);
-            double distTargetSq = camPos.distanceToSqr(targetCenter);
-            boolean shouldStream = (distTargetSq < distConsoleSq) || (distConsoleSq > 64.0 * 64.0) || !tssPlaying;
+            if (isGravitiaLaunch) {
+                shouldStream = false;
+            } else {
+                Vec3 camPos = mc.gameRenderer.getMainCamera().getPosition();
+                Vec3 consoleCenter = Vec3.atCenterOf(consolePos);
+                double distConsoleSq = camPos.distanceToSqr(consoleCenter);
+                double distTargetSq = camPos.distanceToSqr(targetCenter);
+                shouldStream = (distTargetSq < distConsoleSq) || (distConsoleSq > 64.0 * 64.0) || !tssPlaying;
+            }
             if (shouldStream != lastStreamTarget || (shouldStream && phaseTicks % 12 == 0)) {
                 lastStreamTarget = shouldStream;
                 ModNetwork.sendToServer(C2SLaunchCutscenePacket.focus(
@@ -433,15 +445,18 @@ public final class ClientLaunchCutscene {
 
         // Pull back immediately (~0.15s debounce) once TSS's own cutscene ends, without waiting on lingering entities
         boolean clientDetectedTssFinished = sawTssCutscene && !tssPlaying && tssCutsceneEndedTicks >= 3;
-        int hardLimit = Math.max(180, estStrikeTicks + 80);
+        int hardLimit = LaunchCutsceneManager.computeStrikeLiveHardLimitTicks(estStrikeTicks, isGravitiaLaunch);
         if (phaseTicks > hardLimit + 40) {
-            ControlYourStar.LOGGER.warn("Client launch STRIKE_LIVE exceeded hard limit ({} ticks) for console {}; exiting cutscene", phaseTicks, consolePos);
+            ControlYourStar.LOGGER.warn("Client launch STRIKE_LIVE exceeded hard limit ({} ticks, gravitia={}) for console {}; exiting cutscene",
+                    phaseTicks, isGravitiaLaunch, consolePos);
             BlockPos exitConsole = consolePos;
             endLocalCutscene(true, false);
             ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
             return;
         }
-        if ((aftermathQueued && !tssPlaying) || clientDetectedTssFinished || isStrikeLiveTimedOut(phaseTicks, estStrikeTicks)) {
+        boolean timedOutWithoutTss = !tssPlaying
+                && LaunchCutsceneManager.isClientStrikeLiveTimedOut(phaseTicks, estStrikeTicks, isGravitiaLaunch);
+        if ((aftermathQueued && !tssPlaying) || clientDetectedTssFinished || timedOutWithoutTss) {
             ModNetwork.sendToServer(C2SLaunchCutscenePacket.startAftermath(consolePos));
             startAftermathCutscene(mc);
         }
@@ -491,6 +506,13 @@ public final class ClientLaunchCutscene {
      */
     public static void onExternalCutscenePlay(Cutscene cutscene) {
         if (cutscene == null || phase == Phase.IDLE || cutscene == activeOurCutscene) {
+            return;
+        }
+        sawTssCutscene = true;
+        if (phase == Phase.PRESS) {
+            sawExternalDuringPress = true;
+        }
+        if (isGravitiaLaunch || cutscene.clock != null) {
             return;
         }
         if (cutscene.shots == null || cutscene.shots.size() < 2 || cutscene.subject == null) {

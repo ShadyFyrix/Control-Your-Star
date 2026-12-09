@@ -426,8 +426,20 @@ public final class TssBridge {
             return FireResult.fail("message.control_your_star.already_active", skill.title());
         }
 
-        int estTicks = Math.max(40, Math.round(skill.duration() / 1.0f));
+        int estTicks = estimateStrikeDurationTicks(skill.id(), skill.duration(), 1.0f);
         return FireResult.ok(skill.title(), estTicks);
+    }
+
+    /**
+     * Pure duration estimator: TSS SS-06 Gravitia reports raw duration = 0 even though its
+     * planetary sequence runs 648..2118 ticks (32.4s..105.9s). Return a safe upper bound so
+     * server/client launch cutscenes never time out mid-sequence.
+     */
+    public static int estimateStrikeDurationTicks(String skillId, int rawDurationTicks, float speed) {
+        if ("gravitia".equalsIgnoreCase(skillId) || rawDurationTicks <= 0) {
+            return 2160;
+        }
+        return Math.max(40, Math.round(rawDurationTicks / Math.max(0.1f, speed)));
     }
 
     public static boolean isStrikeActive(int skillIndex, UUID playerUuid) {
@@ -579,7 +591,7 @@ public final class TssBridge {
         double wy = targetY;
         double wz = targetZ + 0.5;
 
-        int estTicks = Math.max(40, Math.round(skill.duration() / Math.max(0.1f, clamped.speed())));
+        int estTicks = estimateStrikeDurationTicks(skill.id(), skill.duration(), clamped.speed());
         float radius = estimateSkillRadius(skill, clamped.power());
 
         if (!breakBlocks) {

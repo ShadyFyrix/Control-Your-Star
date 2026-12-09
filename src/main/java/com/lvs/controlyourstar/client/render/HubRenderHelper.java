@@ -2079,6 +2079,124 @@ public final class HubRenderHelper {
         return basis.worldPoint(u, vRot, yRot);
     }
 
+    /**
+     * Renders living v2 ambient console hardware (LOD-guarded by caller at 24 blocks):
+     * - Spinning 3-blade cooling exhaust fans + alpha motion-blur disc inside twin rear exhaust bays
+     * - Counter-rotating optical Fresnel emitter rings hovering above main projector towers
+     * - Sequential chasing perimeter LED nodes along both wing edges (with 1.2s boot cascade & armed heartbeat)
+     * - Rotating armed tower alert beacons + subtle breathing wing pier hydraulic collar accents
+     */
+    public static void drawAmbientHardwareV2(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            Vec3 refOrigin,
+            ConsoleBasis basis,
+            boolean linked,
+            boolean armed,
+            double timeSec,
+            float fanAngle,
+            float powerUp
+    ) {
+        VertexConsumer vc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
+        double hb = armed ? ConsoleMotion.heartbeat(timeSec) : 0.0;
+        int accentRgb = armed ? 0xEF4444 : (linked ? 0x22C55E : 0x38BDF8);
+
+        // 1. Twin Rear Exhaust Cooling Fans (3 spinning metallic blades + radial motion-blur sheen)
+        Vec3 rVec = basis.rightVec();
+        Vec3 uVec = new Vec3(0.0, 1.0, 0.0);
+        int bladeCol = armed ? 0xE0C8D4E0 : 0xD89FB0C4;
+        int hubCol = 0xFFCC8B52;
+        int blurCol = ((int) (46 + 44 * (armed ? hb : 0.35)) << 24) | accentRgb;
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 center = basis.worldPoint(side * 0.58, 0.658, 0.45).subtract(refOrigin);
+            double spin = side > 0 ? fanAngle : -fanAngle;
+            double rBlur = 0.092;
+            for (int b = 0; b < 3; b++) {
+                double a = spin + b * (Math.PI * 2.0 / 3.0);
+                double ca = Math.cos(a), sa = Math.sin(a);
+                double px = -sa * 0.022, py = ca * 0.022;
+                Vec3 pIn = center.add(rVec.scale(ca * 0.018)).add(uVec.scale(sa * 0.018));
+                Vec3 pOut = center.add(rVec.scale(ca * rBlur)).add(uVec.scale(sa * rBlur));
+                Vec3 perp = rVec.scale(px).add(uVec.scale(py));
+                emitQuad(poseStack, vc,
+                        pIn.subtract(perp.scale(0.5)), pOut.subtract(perp),
+                        pOut.add(perp), pIn.add(perp.scale(0.5)),
+                        bladeCol, 0f, 0f, 1f, 1f);
+                double aTrail = a - (side > 0 ? 0.38 : -0.38);
+                Vec3 pTrail = center.add(rVec.scale(Math.cos(aTrail) * rBlur * 0.92))
+                        .add(uVec.scale(Math.sin(aTrail) * rBlur * 0.92));
+                emitQuad(poseStack, vc, pIn, pOut, pTrail, pIn, blurCol, 0f, 0f, 1f, 1f);
+            }
+            double hr = 0.024;
+            emitQuad(poseStack, vc,
+                    center.add(rVec.scale(-hr)).add(uVec.scale(hr)),
+                    center.add(rVec.scale(-hr)).add(uVec.scale(-hr)),
+                    center.add(rVec.scale(hr)).add(uVec.scale(-hr)),
+                    center.add(rVec.scale(hr)).add(uVec.scale(hr)),
+                    hubCol, 0f, 0f, 1f, 1f);
+        }
+
+        // 2. Counter-Rotating Optical Fresnel Holographic Rings atop Twin Main Projector Towers
+        int ringRgb = armed ? 0xF59E0B : accentRgb;
+        int ringAlpha = (int) (130 + 70 * (armed ? hb : (0.5 + 0.5 * Math.sin(timeSec * 2.0))));
+        int fresnelCol = (Mth.clamp(ringAlpha, 40, 225) << 24) | ringRgb;
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 lensPos = basis.worldPoint(side * 0.76, 0.44, 1.318).subtract(refOrigin);
+            drawSegmentedDeckRing(poseStack, vc, lensPos, basis, 0.056, 0.072, fresnelCol, 6, side * timeSec * 1.35);
+            if (armed) {
+                double ba = timeSec * 4.4 * side;
+                Vec3 bDir = basis.rightVec().scale(Math.cos(ba) * 0.095).add(basis.forwardVec().scale(Math.sin(ba) * 0.095));
+                Vec3 bPerp = basis.rightVec().scale(-Math.sin(ba) * 0.016).add(basis.forwardVec().scale(Math.cos(ba) * 0.016));
+                Vec3 bCenter = lensPos.add(0.0, 0.022, 0.0);
+                int bCol = ((int) (165 + 85 * hb) << 24) | 0xFF3B3B;
+                emitQuad(poseStack, vc,
+                        bCenter.subtract(bDir).subtract(bPerp), bCenter.add(bDir).subtract(bPerp),
+                        bCenter.add(bDir).add(bPerp), bCenter.subtract(bDir).add(bPerp),
+                        bCol, 0f, 0f, 1f, 1f);
+            }
+        }
+
+        // 3. Sequential Chasing Perimeter Light Nodes + 1.2s Boot Cascade along Left & Right Wing Edges
+        double bootVis = ConsoleMotion.easeOutCubic(Math.max(powerUp, linked ? 0.65 : 0.35));
+        double chasePhase = timeSec * (armed ? 0.95 : (linked ? 0.52 : 0.28));
+        PanelPlane[] wings = {ConsoleHubLayout.deskLeftPanel(basis), ConsoleHubLayout.deskRightPanel(basis)};
+        for (int w = 0; w < 2; w++) {
+            PanelPlane wp = wings[w];
+            double edgeLx = (w == 0) ? -0.437 : 0.437;
+            int nodeRgb = (w == 1 && !armed) ? 0xA855F7 : accentRgb;
+            for (int n = 0; n < 6; n++) {
+                double cascadeGate = Mth.clamp((bootVis * 6.0 - n), 0.0, 1.0);
+                if (cascadeGate <= 0.02) {
+                    continue;
+                }
+                double c = ConsoleMotion.chase(chasePhase, n, 6, 0.30);
+                double intensity = (0.28 + 0.72 * c) * cascadeGate * (armed ? (0.55 + 0.45 * hb) : 1.0);
+                int na = Mth.clamp((int) (intensity * 230.0), 0, 240);
+                if (na < 14) {
+                    continue;
+                }
+                double ly = -0.26 + n * 0.104;
+                drawPanelQuad(poseStack, vc, refOrigin, wp,
+                        edgeLx - 0.011, ly - 0.024, edgeLx + 0.011, ly + 0.024,
+                        0.032, (na << 24) | nodeRgb, 0f, 0f, 1f, 1f);
+            }
+        }
+
+        // 4. Subtle Breathing Hydraulic Piston Telemetry Pips on Twin Wing Piers
+        double breathY = ConsoleMotion.smoothNoise(timeSec * 1.4) * 0.009;
+        int pipCol = ((int) (130 + 60 * Math.abs(Math.sin(timeSec * 1.5))) << 24) | accentRgb;
+        for (int w = 0; w < 2; w++) {
+            double sgn = (w == 0) ? -1.0 : 1.0;
+            Vec3 pPos = basis.worldPoint(sgn * 1.04, -0.34, 0.45 + breathY).subtract(refOrigin);
+            Vec3 pr = basis.rightVec().scale(0.024);
+            Vec3 pu = new Vec3(0.0, 0.016, 0.0);
+            emitQuad(poseStack, vc,
+                    pPos.subtract(pr).add(pu), pPos.subtract(pr).subtract(pu),
+                    pPos.add(pr).subtract(pu), pPos.add(pr).add(pu),
+                    pipCol, 0f, 0f, 1f, 1f);
+        }
+    }
+
     public static void drawTranslucentPanelPlate(
             PoseStack poseStack,
             MultiBufferSource buffer,
@@ -2090,27 +2208,20 @@ public final class HubRenderHelper {
             int argb
     ) {
         VertexConsumer vc = buffer.getBuffer(holoTranslucent(tex));
-        int a = (argb >>> 24) & 0xFF;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-        int colSideV = (a << 24) | ((int) (r * 0.80f) << 16) | ((int) (g * 0.80f) << 8) | (int) (b * 0.80f);
-        int colSideH = (a << 24) | ((int) (r * 0.68f) << 16) | ((int) (g * 0.68f) << 8) | (int) (b * 0.68f);
-
         Vec3 fTl = plane.panelPoint(px0, py1, lift1).subtract(refOrigin);
         Vec3 fBl = plane.panelPoint(px0, py0, lift1).subtract(refOrigin);
         Vec3 fBr = plane.panelPoint(px1, py0, lift1).subtract(refOrigin);
         Vec3 fTr = plane.panelPoint(px1, py1, lift1).subtract(refOrigin);
-        emitQuad(poseStack, vc, fTl, fBl, fBr, fTr, argb, 0f, 0f, 1f, 1f);
+        emitQuadShaded(poseStack, vc, fTl, fBl, fBr, fTr, argb, 0f, 0f, 1f, 1f);
         if (lift1 - lift0 > 0.0005) {
             Vec3 bTl = plane.panelPoint(px0, py1, lift0).subtract(refOrigin);
             Vec3 bBl = plane.panelPoint(px0, py0, lift0).subtract(refOrigin);
             Vec3 bBr = plane.panelPoint(px1, py0, lift0).subtract(refOrigin);
             Vec3 bTr = plane.panelPoint(px1, py1, lift0).subtract(refOrigin);
-            emitQuad(poseStack, vc, bBl, bBr, fBr, fBl, colSideV, 0f, 0f, 1f, 1f);
-            emitQuad(poseStack, vc, fTl, fTr, bTr, bTl, colSideV, 0f, 0f, 1f, 1f);
-            emitQuad(poseStack, vc, bTl, bBl, fBl, fTl, colSideH, 0f, 0f, 1f, 1f);
-            emitQuad(poseStack, vc, fBr, bBr, bTr, fTr, colSideH, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, bBl, bBr, fBr, fBl, argb, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, fTl, fTr, bTr, bTl, argb, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, bTl, bBl, fBl, fTl, argb, 0f, 0f, 1f, 1f);
+            emitQuadShaded(poseStack, vc, fBr, bBr, bTr, fTr, argb, 0f, 0f, 1f, 1f);
         }
     }
 
@@ -2140,20 +2251,12 @@ public final class HubRenderHelper {
             float u0, float v0, float u1, float v1
     ) {
         VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(tex));
-        int a = (argb >>> 24) & 0xFF;
-        int r = (argb >>> 16) & 0xFF;
-        int g = (argb >>> 8) & 0xFF;
-        int b = argb & 0xFF;
-
-        int colSideV = (a << 24) | ((int) (r * 0.80f) << 16) | ((int) (g * 0.80f) << 8) | (int) (b * 0.80f);
-        int colSideH = (a << 24) | ((int) (r * 0.68f) << 16) | ((int) (g * 0.68f) << 8) | (int) (b * 0.68f);
-
         Vec3 fTl = plane.panelPoint(px0, py1, lift1).subtract(refOrigin);
         Vec3 fBl = plane.panelPoint(px0, py0, lift1).subtract(refOrigin);
         Vec3 fBr = plane.panelPoint(px1, py0, lift1).subtract(refOrigin);
         Vec3 fTr = plane.panelPoint(px1, py1, lift1).subtract(refOrigin);
 
-        emitQuad(poseStack, vc, fTl, fBl, fBr, fTr, argb, u0, v0, u1, v1);
+        emitQuadShaded(poseStack, vc, fTl, fBl, fBr, fTr, argb, u0, v0, u1, v1);
 
         if (lift1 - lift0 > 0.0005) {
             Vec3 bTl = plane.panelPoint(px0, py1, lift0).subtract(refOrigin);
@@ -2161,12 +2264,41 @@ public final class HubRenderHelper {
             Vec3 bBr = plane.panelPoint(px1, py0, lift0).subtract(refOrigin);
             Vec3 bTr = plane.panelPoint(px1, py1, lift0).subtract(refOrigin);
 
-            emitQuad(poseStack, vc, bBl, bBr, fBr, fBl, colSideV, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, fTl, fTr, bTr, bTl, colSideV, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, bTl, bBl, fBl, fTl, colSideH, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, fBr, bBr, bTr, fTr, colSideH, u0, v0, u1, v1);
-            emitQuad(poseStack, vc, bTr, bBr, bBl, bTl, colSideH, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, bBl, bBr, fBr, fBl, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, fTl, fTr, bTr, bTl, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, bTl, bBl, fBl, fTl, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, fBr, bBr, bTr, fTr, argb, u0, v0, u1, v1);
+            emitQuadShaded(poseStack, vc, bTr, bBr, bBl, bTl, argb, u0, v0, u1, v1);
+
+            // Subtle machined top-edge specular catchlight rail on raised physical controls (v2 anti-plastic!)
+            double wSpan = Math.abs(px1 - px0);
+            double hSpan = Math.abs(py1 - py0);
+            if (wSpan > 0.025 && hSpan > 0.025 && (lift1 - lift0) >= 0.008) {
+                int a = (argb >>> 24) & 0xFF;
+                if (a >= 200) {
+                    int rimCol = (0x52 << 24) | 0xE2F0FF;
+                    double rimW = Math.min(0.004, Math.min(wSpan, hSpan) * 0.08);
+                    double rimLift = lift1 + 0.0006;
+                    VertexConsumer rimVc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
+                    drawPanelQuad(poseStack, rimVc, refOrigin, plane,
+                            px0, py1 - rimW, px1, py1, rimLift, rimCol, 0f, 0f, 1f, 1f);
+                    drawPanelQuad(poseStack, rimVc, refOrigin, plane,
+                            px0, py0, px0 + rimW, py1 - rimW, rimLift, rimCol, 0f, 0f, 1f, 1f);
+                }
+            }
         }
+    }
+
+    private static void emitQuadShaded(
+            PoseStack poseStack,
+            VertexConsumer vc,
+            Vec3 tl, Vec3 bl, Vec3 br, Vec3 tr,
+            int argb,
+            float uMin, float vTop, float uMax, float vBot
+    ) {
+        Vec3 n = bl.subtract(tl).cross(br.subtract(tl));
+        float shade = ConsoleMotion.mcFaceShade(n.x, n.y, n.z);
+        emitQuad(poseStack, vc, tl, bl, br, tr, ConsoleMotion.shadeArgb(argb, shade), uMin, vTop, uMax, vBot);
     }
 
     public static void drawPanelPlate(

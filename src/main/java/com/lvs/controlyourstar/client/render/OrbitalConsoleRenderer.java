@@ -75,7 +75,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         float uplinkIntensity = ClientLaunchCutscene.getUplinkBeamIntensity(pos, partialTick);
 
         float dockAnim = SupercomputerAnimState.lerpDockAnim(anim, partialTick);
-        float dockBayOpen = SupercomputerAnimState.lerpDockBayOpen(anim, partialTick);
+        float dockBayOpen = SupercomputerAnimState.lerpDockBayEased(anim, partialTick);
         float dockInsertProg = SupercomputerAnimState.getDockInsertProgress(anim, partialTick);
         float gravHatchAnim = SupercomputerAnimState.lerpGravHatchAnim(anim, partialTick);
         float abortPressAnim = SupercomputerAnimState.lerpAbortPressAnim(anim, partialTick);
@@ -85,6 +85,11 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         float coreAngle = SupercomputerAnimState.lerpCoreAngle(anim, partialTick);
         float ventOpen = SupercomputerAnimState.lerpVentOpen(anim, partialTick);
         float shockwaveProg = SupercomputerAnimState.lerpShockwaveProg(anim, partialTick);
+        float fanAngle = SupercomputerAnimState.lerpFanAngle(anim, partialTick);
+        float powerUp = SupercomputerAnimState.lerpPowerUp(anim, partialTick);
+        Minecraft mcLod = Minecraft.getInstance();
+        boolean withinV2Lod = mcLod == null || mcLod.player == null
+                || mcLod.player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 576.0;
 
         if (cinematicOwnsDesk) {
             HubRenderHelper.drawProjectorBeams(poseStack, buffer, refOrigin, basis, remoteLinked, armed, timeSec);
@@ -92,6 +97,12 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                     poseStack, buffer, refOrigin, basis,
                     remoteLinked, armed, dockAnim, coreAngle, ventOpen, uplinkIntensity
             );
+            if (withinV2Lod) {
+                HubRenderHelper.drawAmbientHardwareV2(
+                        poseStack, buffer, refOrigin, basis,
+                        remoteLinked, armed, timeSec, fanAngle, powerUp
+                );
+            }
             return;
         }
 
@@ -178,6 +189,12 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                     poseStack, buffer, refOrigin, basis,
                     activeRemoteOk, activeArmed, dockAnim, coreAngle, ventOpen, uplinkIntensity
             );
+            if (withinV2Lod) {
+                HubRenderHelper.drawAmbientHardwareV2(
+                        poseStack, buffer, refOrigin, basis,
+                        activeRemoteOk, activeArmed, timeSec, fanAngle, powerUp
+                );
+            }
             renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim);
             return;
         }
@@ -284,6 +301,12 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
                 poseStack, buffer, refOrigin, basis,
                 remoteLinked, armed, dockAnim, coreAngle, ventOpen, uplinkIntensity
         );
+        if (withinV2Lod) {
+            HubRenderHelper.drawAmbientHardwareV2(
+                    poseStack, buffer, refOrigin, basis,
+                    remoteLinked, armed, timeSec, fanAngle, powerUp
+            );
+        }
         renderInteractiveArmIfActive(poseStack, buffer, refOrigin, basis, pos, partialTick, anim);
     }
 
