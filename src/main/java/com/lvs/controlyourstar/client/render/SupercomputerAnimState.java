@@ -4,6 +4,7 @@ import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.registry.ModRegistry;
 import net.minecraft.client.Minecraft;
+import com.lvs.controlyourstar.cutscene.OmegaAuthProtocol;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -460,14 +461,14 @@ public final class SupercomputerAnimState {
             float targetGravHatch;
             if (!e.ctxArmed || !e.ctxAllowGravitia) {
                 targetGravHatch = 0.0f;
-            } else if (e.ctxOmegaStep >= 2 || e.ctxGravPending || activeLaunchIsGravitia) {
+            } else if (e.ctxOmegaStep >= OmegaAuthProtocol.STAGE_UNSEALED || e.ctxGravPending || activeLaunchIsGravitia) {
                 targetGravHatch = 1.0f;
-            } else if (e.ctxOmegaStep == 1) {
-                targetGravHatch = 0.28f + 0.14f * Mth.clamp(e.ctxOmegaDigits, 0, 4);
+            } else if (e.ctxOmegaStep > OmegaAuthProtocol.STAGE_IDLE) {
+                targetGravHatch = OmegaAuthProtocol.targetHatchOpenForStage(e.ctxOmegaStep);
             } else if (e.ctxGravHovered) {
-                targetGravHatch = 0.18f;
+                targetGravHatch = 0.14f;
             } else {
-                targetGravHatch = 0.06f;
+                targetGravHatch = 0.0f;
             }
             e.gravHatchAnim += (targetGravHatch - e.gravHatchAnim) * 0.16f;
             if (Math.abs(targetGravHatch - e.gravHatchAnim) < 0.002f) {

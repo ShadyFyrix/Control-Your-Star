@@ -99,7 +99,6 @@ public class SatelliteCameraScreen extends Screen {
     private int targetScrollOffset = 0;
     private int lastSyncVersion = -1;
     private final OmegaAuthProtocol omegaAuth = new OmegaAuthProtocol();
-    private final Random omegaRng = new Random();
     private long ignoreSyncUntilMs = 0L;
     private long lastSliderPushMs = 0L;
     private long lockFlashUntilMs = 0L;
@@ -628,32 +627,16 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     private void beginOrRemindOmegaAuth(long now) {
-        if (!omegaAuth.isAwaitingCode(now)) {
-            String code = omegaAuth.startChallenge(now, omegaRng);
+        if (!omegaAuth.isActive(now)) {
+            omegaAuth.startSequence(now);
             playSfx(TssSounds.gravitiaHatch(), 0.88f, 0.85f);
-            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_enter_code", code));
-        } else {
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_plasma"));
+        } else if (omegaAuth.isAwaitingPlasma(now)) {
             playUiClick();
-            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_enter_code", omegaAuth.expectedCode()));
-        }
-    }
-
-    private void handleOmegaKeyInput(char key) {
-        long now = System.currentTimeMillis();
-        OmegaAuthProtocol.KeyResult res = omegaAuth.inputKey(key, now);
-        switch (res) {
-            case DIGIT_OK -> playSfx(TssSounds.gravitiaHatch(), 0.78f, 0.86f + omegaAuth.enteredDigits() * 0.14f);
-            case WRONG_DIGIT -> {
-                playSfx(TssSounds.error(), 0.75f, 0.78f);
-                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_wrong_digit", omegaAuth.expectedCode()));
-            }
-            case CLEARED -> playUiClick();
-            case UNSEALED -> {
-                playSfx(TssSounds.gravitiaHatch(), 0.95f, 1.28f);
-                ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
-            }
-            case IGNORED -> {
-            }
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_plasma"));
+        } else if (omegaAuth.isAwaitingJog(now)) {
+            playUiClick();
+            ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_jog"));
         }
     }
 
@@ -781,8 +764,8 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     private int[] omegaKeypadBounds() {
-        int bw = Math.min(256, width - 24);
-        int bh = omegaAuth.isUnsealed(System.currentTimeMillis()) ? 34 : 68;
+        int bw = Math.min(312, width - 24);
+        int bh = 46;
         int bx = (width - bw) / 2;
         int by = topSafeHeight() + 8;
         return new int[]{bx, by, bw, bh};
@@ -795,79 +778,88 @@ public class SatelliteCameraScreen extends Screen {
         }
         int[] b = omegaKeypadBounds();
         int bx = b[0], by = b[1], bw = b[2], bh = b[3];
+        int stage = omegaAuth.stage();
         int secs = omegaAuth.remainingSeconds(now);
-        boolean unsealed = omegaAuth.isUnsealed(now);
-        float pulse = 0.5f + 0.5f * Mth.sin((now % 1000L) / 1000.0f * Mth.TWO_PI);
+        boolean unsealed = stage == OmegaAuthProtocol.STAGE_UNSEALED;
+        float pulse = 0.5f + 0.5f * Mth.sin((now % 900L) / 900.0f * Mth.TWO_PI);
         int rim = unsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_VIOLET;
 
         SaoUi.shadow(g, bx, by + 2, bw, bh, 0x010409, 0.72f, SaoUi.C8, false);
         WhiteSpaceHubPanels.drawRoundedPlate(g, bx, by, bw, bh,
                 unsealed ? 0x260A14 : 0x130B24, 0.94f, rim, 0.75f + 0.25f * pulse, SaoUi.C8);
 
-        if (unsealed) {
-            UiApi.text(g, UiApi.Font.LABEL, "OMEGA UNSEALED · CLICK IGNITE (" + secs + "s)",
-                    bx + bw * 0.5f, by + 13.5f, 0.5f, 0.72f, 0xFFFCA5A5);
-            UiApi.text(g, UiApi.Font.MONO, "PRESS GRAVITIA / LAUNCH TO FIRE · [ESC] ABORT",
-                    bx + bw * 0.5f, by + 26.5f, 0.5f, 0.60f, 0xFFE9D5FF);
-            return;
-        }
+        String header = switch (stage) {
+            case OmegaAuthProtocol.STAGE_PLASMA_OVERCHARGE -> "OMEGA [1/2] · ENGAGE PLASMA OVERCHARGE (" + secs + "s)";
+            case OmegaAuthProtocol.STAGE_JOG_CALIBRATE -> "OMEGA [2/2] · CALIBRATE GRAVITY DIAL (" + secs + "s)";
+            default -> "OMEGA UNSEALED · CLICK IGNITE (" + secs + "s)";
+        };
+        UiApi.text(g, UiApi.Font.LABEL, header, bx + bw * 0.5f, by + 12.0f, 0.5f, 0.68f,
+                unsealed ? 0xFFFCA5A5 : 0xFFE9D5FF);
 
-        UiApi.text(g, UiApi.Font.LABEL, "OMEGA CODE: " + omegaAuth.expectedCode() + "  (" + secs + "s)",
-                bx + bw * 0.5f, by + 12.0f, 0.5f, 0.74f, 0xFFE9D5FF);
-
-        // 4 progress slots
-        String entered = omegaAuth.enteredCode();
-        int sw = 20, sg = 5;
-        int sx0 = bx + (bw - (sw * 4 + sg * 3)) / 2;
-        int sy = by + 17;
-        for (int i = 0; i < 4; i++) {
-            int sx = sx0 + i * (sw + sg);
-            boolean filled = i < entered.length();
-            WhiteSpaceHubPanels.drawRoundedPlate(g, sx, sy, sw, 14,
-                    filled ? 0x2E1065 : 0x0B1324, 0.95f,
-                    filled ? WhiteSpaceHubPanels.CYBER_EMERALD : WhiteSpaceHubPanels.CYBER_VIOLET,
-                    filled ? 1.0f : 0.70f, SaoUi.C4);
-            UiApi.text(g, UiApi.Font.LABEL, filled ? String.valueOf(entered.charAt(i)) : "_",
-                    sx + sw * 0.5f, sy + 10.2f, 0.5f, 0.76f, filled ? 0xFF6EE7B7 : 0xFFCBD5E1);
-        }
-
-        // Clickable 11-key tactile strip: 0..9 + CLR
-        char[] keys = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'C'};
-        int kw = 19, kh = 18, kg = 2;
-        int totalKw = keys.length * kw + (keys.length - 1) * kg;
-        int kx0 = bx + (bw - totalKw) / 2;
-        int ky = by + 38;
-        for (int i = 0; i < keys.length; i++) {
-            int kx = kx0 + i * (kw + kg);
-            boolean hot = mouseX >= kx && mouseX <= kx + kw && mouseY >= ky && mouseY <= ky + kh;
-            WhiteSpaceHubPanels.drawRoundedPlate(g, kx, ky, kw, kh,
-                    hot ? 0x4C1D95 : 0x1E1B4B, 0.94f,
-                    keys[i] == 'C' ? WhiteSpaceHubPanels.CYBER_AMBER : WhiteSpaceHubPanels.CYBER_CYAN,
-                    hot ? 1.0f : 0.72f, SaoUi.C4);
-            String lbl = keys[i] == 'C' ? "C" : String.valueOf(keys[i]);
-            UiApi.text(g, UiApi.Font.LABEL, lbl, kx + kw * 0.5f, ky + 12.2f, 0.5f, 0.74f, 0xFFFFFFFF);
+        // 3 tactile hardware sequence buttons: [1. PLASMA] -> [2. JOG DIAL] -> [3. IGNITE]
+        String[] labels = {"1. PLASMA CORE", "2. JOG DIAL", "3. IGNITE"};
+        int gap = 6;
+        int btnW = (bw - 18 - gap * 2) / 3;
+        int kx0 = bx + 9;
+        int ky = by + 20;
+        for (int i = 0; i < 3; i++) {
+            int kx = kx0 + i * (btnW + gap);
+            boolean done = (i == 0 && stage >= OmegaAuthProtocol.STAGE_JOG_CALIBRATE)
+                    || (i == 1 && stage >= OmegaAuthProtocol.STAGE_UNSEALED);
+            boolean active = (i == 0 && stage == OmegaAuthProtocol.STAGE_PLASMA_OVERCHARGE)
+                    || (i == 1 && stage == OmegaAuthProtocol.STAGE_JOG_CALIBRATE)
+                    || (i == 2 && stage == OmegaAuthProtocol.STAGE_UNSEALED);
+            boolean hot = active && mouseX >= kx && mouseX <= kx + btnW && mouseY >= ky && mouseY <= ky + 18;
+            int bg = done ? 0x064E3B : (active ? (hot ? 0x6D28D9 : (i == 2 ? 0x7F1D1D : 0x3B0764)) : 0x0B1324);
+            int brd = done ? WhiteSpaceHubPanels.CYBER_EMERALD
+                    : (active ? (i == 2 ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_AMBER)
+                            : WhiteSpaceHubPanels.CYBER_VIOLET);
+            WhiteSpaceHubPanels.drawRoundedPlate(g, kx, ky, btnW, 18, bg, 0.94f, brd,
+                    done || active ? 1.0f : 0.45f, SaoUi.C4);
+            UiApi.text(g, UiApi.Font.LABEL, done ? (labels[i] + " OK") : labels[i],
+                    kx + btnW * 0.5f, ky + 12.0f, 0.5f, 0.62f,
+                    done ? 0xFF6EE7B7 : (active ? 0xFFFFFFFF : 0xFF94A3B8));
         }
     }
 
     private boolean handleOmegaOverlayClick(double mouseX, double mouseY) {
         long now = System.currentTimeMillis();
-        if (!omegaAuth.isAwaitingCode(now)) {
+        if (!omegaAuth.isActive(now)) {
             return false;
         }
         int[] b = omegaKeypadBounds();
         int bx = b[0], by = b[1], bw = b[2];
-        char[] keys = {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'C'};
-        int kw = 19, kh = 18, kg = 2;
-        int totalKw = keys.length * kw + (keys.length - 1) * kg;
-        int kx0 = bx + (bw - totalKw) / 2;
-        int ky = by + 38;
-        if (mouseY >= ky && mouseY <= ky + kh) {
-            for (int i = 0; i < keys.length; i++) {
-                int kx = kx0 + i * (kw + kg);
-                if (mouseX >= kx && mouseX <= kx + kw) {
-                    handleOmegaKeyInput(keys[i]);
+        int gap = 6;
+        int btnW = (bw - 18 - gap * 2) / 3;
+        int kx0 = bx + 9;
+        int ky = by + 20;
+        if (mouseY < ky || mouseY > ky + 18) {
+            return false;
+        }
+        for (int i = 0; i < 3; i++) {
+            int kx = kx0 + i * (btnW + gap);
+            if (mouseX >= kx && mouseX <= kx + btnW) {
+                if (i == 0 && omegaAuth.isAwaitingPlasma(now)) {
+                    if (omegaAuth.triggerPlasmaOvercharge(now) == OmegaAuthProtocol.StepResult.ADVANCED_TO_JOG) {
+                        playSfx(TssSounds.gravitiaHatch(), 0.88f, 1.04f);
+                        ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_step_jog"));
+                    }
                     return true;
                 }
+                if (i == 1 && omegaAuth.isAwaitingJog(now)) {
+                    if (omegaAuth.triggerJogCalibrate(now) == OmegaAuthProtocol.StepResult.UNSEALED) {
+                        playSfx(TssSounds.gravitiaHatch(), 0.95f, 1.28f);
+                        ClientConsoleState.showFeedback(true, Component.translatable("message.control_your_star.omega_unsealed"));
+                    }
+                    return true;
+                }
+                if (i == 2 && omegaAuth.isUnsealed(now)) {
+                    onGravitiaPressed();
+                    return true;
+                }
+                playSfx(TssSounds.error(), 0.65f, 0.78f);
+                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_wrong_step"));
+                return true;
             }
         }
         return false;
@@ -1170,11 +1162,11 @@ public class SatelliteCameraScreen extends Screen {
             // Dedicated GRAVITIA Trigger
             long nowMs = System.currentTimeMillis();
             boolean gravUnsealed = omegaAuth.isUnsealed(nowMs);
-            boolean gravCoding = omegaAuth.isAwaitingCode(nowMs);
+            boolean gravPrepping = omegaAuth.isActive(nowMs) && !gravUnsealed;
             boolean gravHot = inRect(mouseX, m.gravX(), m.gravW()) && mouseY >= m.gravY() && mouseY <= m.gravY() + m.gravH();
             WhiteSpaceHubPanels.drawCyberTogglePill(graphics, m.gravX(), m.gravY(), m.gravW(), m.gravH(),
-                    gravUnsealed ? "IGNITE!" : (gravCoding ? "CODE..." : "GRAVITIA"),
-                    gravUnsealed ? 0x7F1D1D : (gravCoding ? 0x3B0764 : 0x24103B),
+                    gravUnsealed ? "IGNITE!" : (gravPrepping ? ("STEP " + (omegaAuth.completedPrepSteps() + 1) + "/2") : "GRAVITIA"),
+                    gravUnsealed ? 0x7F1D1D : (gravPrepping ? 0x3B0764 : 0x24103B),
                     gravUnsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_AMBER,
                     -1, 0xFFFFFFFF, gravHot);
 
@@ -1354,9 +1346,9 @@ public class SatelliteCameraScreen extends Screen {
         x += 39;
         long nowMs = System.currentTimeMillis();
         boolean gravUnsealed = omegaAuth.isUnsealed(nowMs);
-        boolean gravCoding = omegaAuth.isAwaitingCode(nowMs);
-        drawDockPill(graphics, x, y, 44, h, gravUnsealed ? "FIRE!" : (gravCoding ? "CODE" : "GRAV"),
-                gravUnsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : (gravCoding ? 0x4C1D95 : 0x24103B), 0xFFFFFFFF,
+        boolean gravPrepping = omegaAuth.isActive(nowMs) && !gravUnsealed;
+        drawDockPill(graphics, x, y, 44, h, gravUnsealed ? "FIRE!" : (gravPrepping ? "OMEGA" : "GRAV"),
+                gravUnsealed ? WhiteSpaceHubPanels.CYBER_CRIMSON : (gravPrepping ? 0x4C1D95 : 0x24103B), 0xFFFFFFFF,
                 hovered == DockAction.LAUNCH_GRAVITIA, -1);
     }
 
@@ -2277,23 +2269,6 @@ public class SatelliteCameraScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         int keyCode = event.key();
-        long nowMs = System.currentTimeMillis();
-        if (omegaAuth.isAwaitingCode(nowMs)) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-                omegaAuth.reset();
-                playUiClick();
-                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_cancelled"));
-                return true;
-            }
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-                handleOmegaKeyInput('\b');
-                return true;
-            }
-            if ((keyCode >= GLFW.GLFW_KEY_0 && keyCode <= GLFW.GLFW_KEY_9)
-                    || (keyCode >= GLFW.GLFW_KEY_KP_0 && keyCode <= GLFW.GLFW_KEY_KP_9)) {
-                return true; // handled in charTyped so digits don't switch weapons
-            }
-        }
         if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_6) {
             int slot = keyCode - GLFW.GLFW_KEY_1;
             List<TssBridge.SkillMetadata> skills = ClientConsoleState.getSkills();
@@ -2306,6 +2281,7 @@ public class SatelliteCameraScreen extends Screen {
             if (omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
                 omegaAuth.reset();
                 playUiClick();
+                ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_cancelled"));
                 return true;
             }
             onClose();
@@ -2331,18 +2307,6 @@ public class SatelliteCameraScreen extends Screen {
             return true;
         }
         return super.keyPressed(event);
-    }
-
-    @Override
-    public boolean charTyped(CharacterEvent event) {
-        char ch = (char) event.codepoint();
-        if (omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
-            if ((ch >= '0' && ch <= '9') || ch == 'c' || ch == 'C') {
-                handleOmegaKeyInput(ch);
-                return true;
-            }
-        }
-        return super.charTyped(event);
     }
 
     @Override
