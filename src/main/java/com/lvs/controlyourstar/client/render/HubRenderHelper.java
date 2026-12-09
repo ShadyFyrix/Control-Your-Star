@@ -1637,6 +1637,40 @@ public final class HubRenderHelper {
                 24, 0xFF475569, 0xFFE0F2FE, podCol, 4);
     }
 
+    private static final int BH_LAT = 12;
+    private static final int BH_LON = 22;
+    private static final double[] BH_COS_PHI = new double[BH_LAT + 1];
+    private static final double[] BH_SIN_PHI = new double[BH_LAT + 1];
+    private static final double[] BH_COS_TH = new double[BH_LON + 1];
+    private static final double[] BH_SIN_TH = new double[BH_LON + 1];
+    private static final double[] BH_MID_COS_PHI = new double[BH_LAT];
+    private static final double[] BH_MID_SIN_PHI = new double[BH_LAT];
+    private static final double[] BH_MID_COS_TH = new double[BH_LON];
+    private static final double[] BH_MID_SIN_TH = new double[BH_LON];
+
+    static {
+        for (int i = 0; i <= BH_LAT; i++) {
+            double phi = -Math.PI * 0.5 + (i * Math.PI) / BH_LAT;
+            BH_COS_PHI[i] = Math.cos(phi);
+            BH_SIN_PHI[i] = Math.sin(phi);
+            if (i < BH_LAT) {
+                double phiMid = -Math.PI * 0.5 + ((i + 0.5) * Math.PI) / BH_LAT;
+                BH_MID_COS_PHI[i] = Math.cos(phiMid);
+                BH_MID_SIN_PHI[i] = Math.sin(phiMid);
+            }
+        }
+        for (int j = 0; j <= BH_LON; j++) {
+            double th = (j * Math.PI * 2.0) / BH_LON;
+            BH_COS_TH[j] = Math.cos(th);
+            BH_SIN_TH[j] = Math.sin(th);
+            if (j < BH_LON) {
+                double thMid = ((j + 0.5) * Math.PI * 2.0) / BH_LON;
+                BH_MID_COS_TH[j] = Math.cos(thMid);
+                BH_MID_SIN_TH[j] = Math.sin(thMid);
+            }
+        }
+    }
+
     /**
      * Renders the redesigned v2 SS-06 Gravitia Singularity Core:
      * - Pitch-black Obsidian Event Horizon Sphere with subtle violet relativistic limb glow
@@ -1659,36 +1693,52 @@ public final class HubRenderHelper {
         VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         double speedMul = gravPending ? 2.8 : (omegaStage == 2 ? 2.0 : (omegaStage == 1 ? 1.4 : (hovered ? 1.35 : 1.0)));
 
-        // 1. Jet-Black Relativistic Event Horizon Sphere (12x22 smooth sphere with dark violet photon-edge rim)
+        // 1. Jet-Black Relativistic Event Horizon Sphere (12x22 precomputed trig LUT + shared row vertices)
         double rBh = 0.032 * scale;
-        int latSteps = 12;
-        int lonSteps = 22;
         Vec3 rAx = basis.rightVec();
         Vec3 fAx = basis.forwardVec();
         Vec3 uAx = UP_AXIS;
         Vec3 viewLight = rAx.scale(0.35).add(fAx.scale(-0.65)).add(uAx.scale(0.66)).normalize();
+        double vlR = rAx.dot(viewLight);
+        double vlF = fAx.dot(viewLight);
+        double vlU = uAx.dot(viewLight);
+        int rrScale = gravPending ? 175 : 105;
+        int ggScale = gravPending ? 65 : 42;
+        int bbScale = gravPending ? 220 : 175;
 
-        for (int i = 0; i < latSteps; i++) {
-            double phi0 = -Math.PI * 0.5 + (i * Math.PI) / latSteps;
-            double phi1 = -Math.PI * 0.5 + ((i + 1) * Math.PI) / latSteps;
-            double phiMid = 0.5 * (phi0 + phi1);
-            for (int j = 0; j < lonSteps; j++) {
-                double th0 = (j * Math.PI * 2.0) / lonSteps;
-                double th1 = ((j + 1) * Math.PI * 2.0) / lonSteps;
-                double thMid = 0.5 * (th0 + th1);
-                Vec3 v00 = spherePoint(center, rAx, fAx, uAx, rBh, phi0, th0);
-                Vec3 v10 = spherePoint(center, rAx, fAx, uAx, rBh, phi1, th0);
-                Vec3 v11 = spherePoint(center, rAx, fAx, uAx, rBh, phi1, th1);
-                Vec3 v01 = spherePoint(center, rAx, fAx, uAx, rBh, phi0, th1);
-
-                double cp = Math.cos(phiMid);
-                Vec3 nrm = rAx.scale(cp * Math.cos(thMid)).add(fAx.scale(cp * Math.sin(thMid))).add(uAx.scale(Math.sin(phiMid))).normalize();
-                double limb = Math.pow(Math.max(0.0, 1.0 - Math.abs(nrm.dot(viewLight))), 3.2);
-                int rr = Mth.clamp((int) (5 + limb * (gravPending ? 175 : 105)), 4, 210);
-                int gg = Mth.clamp((int) (2 + limb * (gravPending ? 65 : 42)), 2, 110);
-                int bb = Mth.clamp((int) (12 + limb * (gravPending ? 220 : 175)), 10, 245);
-                emitQuad(poseStack, solidVc, v00, v10, v11, v01, 0xFF000000 | (rr << 16) | (gg << 8) | bb, 0f, 0f, 1f, 1f);
+        Vec3[] prevRow = new Vec3[BH_LON + 1];
+        Vec3[] currRow = new Vec3[BH_LON + 1];
+        for (int j = 0; j <= BH_LON; j++) {
+            double cp = BH_COS_PHI[0] * rBh;
+            prevRow[j] = center.add(
+                    rAx.x * (cp * BH_COS_TH[j]) + fAx.x * (cp * BH_SIN_TH[j]) + uAx.x * (BH_SIN_PHI[0] * rBh),
+                    rAx.y * (cp * BH_COS_TH[j]) + fAx.y * (cp * BH_SIN_TH[j]) + uAx.y * (BH_SIN_PHI[0] * rBh),
+                    rAx.z * (cp * BH_COS_TH[j]) + fAx.z * (cp * BH_SIN_TH[j]) + uAx.z * (BH_SIN_PHI[0] * rBh));
+        }
+        for (int i = 0; i < BH_LAT; i++) {
+            double cp1 = BH_COS_PHI[i + 1] * rBh;
+            double sp1 = BH_SIN_PHI[i + 1] * rBh;
+            for (int j = 0; j <= BH_LON; j++) {
+                currRow[j] = center.add(
+                        rAx.x * (cp1 * BH_COS_TH[j]) + fAx.x * (cp1 * BH_SIN_TH[j]) + uAx.x * sp1,
+                        rAx.y * (cp1 * BH_COS_TH[j]) + fAx.y * (cp1 * BH_SIN_TH[j]) + uAx.y * sp1,
+                        rAx.z * (cp1 * BH_COS_TH[j]) + fAx.z * (cp1 * BH_SIN_TH[j]) + uAx.z * sp1);
             }
+            double cpMid = BH_MID_COS_PHI[i];
+            double spMid = BH_MID_SIN_PHI[i];
+            for (int j = 0; j < BH_LON; j++) {
+                double ndot = Math.abs(cpMid * BH_MID_COS_TH[j] * vlR + cpMid * BH_MID_SIN_TH[j] * vlF + spMid * vlU);
+                double inv = Math.max(0.0, 1.0 - ndot);
+                double limb = inv * inv * inv;
+                int rr = Mth.clamp((int) (5 + limb * rrScale), 4, 210);
+                int gg = Mth.clamp((int) (2 + limb * ggScale), 2, 110);
+                int bb = Mth.clamp((int) (12 + limb * bbScale), 10, 245);
+                emitQuad(poseStack, solidVc, prevRow[j], currRow[j], currRow[j + 1], prevRow[j + 1],
+                        0xFF000000 | (rr << 16) | (gg << 8) | bb, 0f, 0f, 1f, 1f);
+            }
+            Vec3[] swap = prevRow;
+            prevRow = currRow;
+            currRow = swap;
         }
 
         // 2. Multi-Band Tilted Luminous Accretion Disk (28 smooth segments, inclined 20 deg)

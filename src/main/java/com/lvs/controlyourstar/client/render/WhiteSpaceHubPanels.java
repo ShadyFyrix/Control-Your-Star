@@ -143,6 +143,15 @@ public final class WhiteSpaceHubPanels {
     private static boolean texturesRegistered = false;
     private static boolean ready = false;
     private static PanelStateSnapshot activeSnapshot;
+    private static long activeSnapshotExpiresMs = 0L;
+    private static boolean activeSnapshotFromScreen = false;
+    private static double activeSnapshotDistSq = Double.MAX_VALUE;
+
+    private static List<TargetEntry> cachedTargetDir = List.of();
+    private static long cachedTargetDirMs = 0L;
+    private static BlockPos cachedTargetDirPos = null;
+    private static int cachedTargetDirCacheVer = -1;
+    private static int cachedTargetDirWpCount = -1;
 
     private static long lastLeftHash = Long.MIN_VALUE;
     private static long lastRightHash = Long.MIN_VALUE;
@@ -154,7 +163,25 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void requestUpdate(PanelStateSnapshot snapshot) {
+        requestUpdate(snapshot, com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen.isScreenOpen(), 0.0);
+    }
+
+    public static void requestUpdate(PanelStateSnapshot snapshot, boolean fromActiveScreen, double distSq) {
+        if (snapshot == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean expired = now > activeSnapshotExpiresMs;
+        if (!expired && activeSnapshotFromScreen && !fromActiveScreen) {
+            return;
+        }
+        if (!expired && !fromActiveScreen && !activeSnapshotFromScreen && distSq > activeSnapshotDistSq + 1.0) {
+            return;
+        }
         activeSnapshot = snapshot;
+        activeSnapshotFromScreen = fromActiveScreen;
+        activeSnapshotDistSq = distSq;
+        activeSnapshotExpiresMs = now + 500L;
     }
 
     public static boolean isReady() {
@@ -221,9 +248,32 @@ public final class WhiteSpaceHubPanels {
         return entries;
     }
 
+    private static List<TargetEntry> getCachedTargetDirectory(PanelStateSnapshot snap, long nowMs, boolean screenOpen) {
+        int cacheVer = ClientConsoleState.mapCache().getUpdateVersion();
+        int wpCount = snap.be != null ? snap.be.getWaypoints().size() : -1;
+        long refreshMs = screenOpen ? 250L : 1000L;
+        boolean samePos = snap.consolePos != null ? snap.consolePos.equals(cachedTargetDirPos) : cachedTargetDirPos == null;
+        if (!samePos || cacheVer != cachedTargetDirCacheVer || wpCount != cachedTargetDirWpCount
+                || (nowMs - cachedTargetDirMs) >= refreshMs) {
+            cachedTargetDir = buildTargetDirectory(snap.consolePos, snap.be);
+            cachedTargetDirMs = nowMs;
+            cachedTargetDirPos = snap.consolePos != null ? snap.consolePos.immutable() : null;
+            cachedTargetDirCacheVer = cacheVer;
+            cachedTargetDirWpCount = wpCount;
+        }
+        return cachedTargetDir;
+    }
+
     public static void onRenderTickStart(float partialTick) {
         PanelStateSnapshot snap = activeSnapshot;
         if (snap == null) {
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+        if (nowMs > activeSnapshotExpiresMs) {
+            activeSnapshot = null;
+            activeSnapshotFromScreen = false;
+            activeSnapshotDistSq = Double.MAX_VALUE;
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -233,15 +283,17 @@ public final class WhiteSpaceHubPanels {
         if (mc.level != lastLevelIdentity) {
             lastLevelIdentity = mc.level;
             invalidateHashes();
+            cachedTargetDir = List.of();
+            cachedTargetDirMs = 0L;
         }
         ensureFbos(mc);
 
+        boolean screenOpen = com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen.isScreenOpen();
         long leftHash = computeLeftHash(snap);
-        List<TargetEntry> targetEntries = buildTargetDirectory(snap.consolePos, snap.be);
+        List<TargetEntry> targetEntries = getCachedTargetDirectory(snap, nowMs, screenOpen);
         long rightHash = computeRightHash(snap, targetEntries);
         long centerHash = computeCenterHash(snap);
-        long nowMs = System.currentTimeMillis();
-        long centerIntervalMs = com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen.isScreenOpen() ? 50L : 150L;
+        long centerIntervalMs = screenOpen ? 50L : 400L;
 
         boolean drawLeft = !ready || leftHash != lastLeftHash;
         boolean drawRight = !ready || rightHash != lastRightHash;
