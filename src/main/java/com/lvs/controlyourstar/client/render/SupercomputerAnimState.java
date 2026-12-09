@@ -504,7 +504,7 @@ public final class SupercomputerAnimState {
             if (e.postLaunchCoolTicks > 0) {
                 e.postLaunchCoolTicks--;
                 e.ventOpen = Math.min(1.0f, e.ventOpen + 0.22f);
-                if (mc.level.random.nextInt(2) == 0) {
+                if (mc.level.getRandom().nextInt(2) == 0) {
                     spawnCooldownSteam(mc, pos);
                 }
             } else {
@@ -531,12 +531,12 @@ public final class SupercomputerAnimState {
         }
         Vec3 c = bayWorldPos(mc, pos, ConsoleHubLayout.DOCK_U, ConsoleHubLayout.DOCK_V);
         for (int i = 0; i < 12; i++) {
-            double ox = (mc.level.random.nextDouble() - 0.5) * 0.26;
-            double oz = (mc.level.random.nextDouble() - 0.5) * 0.22;
+            double ox = (mc.level.getRandom().nextDouble() - 0.5) * 0.26;
+            double oz = (mc.level.getRandom().nextDouble() - 0.5) * 0.22;
             mc.level.addParticle(
                     ParticleTypes.ELECTRIC_SPARK,
                     c.x + ox, c.y + 0.03, c.z + oz,
-                    ox * 0.14, 0.06 + mc.level.random.nextDouble() * 0.05, oz * 0.14
+                    ox * 0.14, 0.06 + mc.level.getRandom().nextDouble() * 0.05, oz * 0.14
             );
         }
     }
@@ -548,12 +548,12 @@ public final class SupercomputerAnimState {
         }
         Vec3 c = bayWorldPos(mc, pos, u, v);
         for (int i = 0; i < 14; i++) {
-            double ox = (mc.level.random.nextDouble() - 0.5) * 0.22;
-            double oz = (mc.level.random.nextDouble() - 0.5) * 0.22;
+            double ox = (mc.level.getRandom().nextDouble() - 0.5) * 0.22;
+            double oz = (mc.level.getRandom().nextDouble() - 0.5) * 0.22;
             mc.level.addParticle(
                     gravitia ? ParticleTypes.WITCH : ParticleTypes.ELECTRIC_SPARK,
                     c.x + ox, c.y + 0.04, c.z + oz,
-                    ox * 0.18, 0.07 + mc.level.random.nextDouble() * 0.06, oz * 0.18
+                    ox * 0.18, 0.07 + mc.level.getRandom().nextDouble() * 0.06, oz * 0.18
             );
             if (gravitia && i % 2 == 0) {
                 mc.level.addParticle(ParticleTypes.PORTAL, c.x + ox, c.y + 0.08, c.z + oz, ox * 0.2, 0.08, oz * 0.2);
@@ -563,15 +563,15 @@ public final class SupercomputerAnimState {
 
     private static void spawnCooldownSteam(Minecraft mc, BlockPos pos) {
         for (int side = -1; side <= 1; side += 2) {
-            double px = pos.getX() + 0.5 + side * 0.62 + (mc.level.random.nextDouble() - 0.5) * 0.08;
-            double py = pos.getY() + 0.52 + (mc.level.random.nextDouble() - 0.5) * 0.12;
-            double pz = pos.getZ() + 0.5 + (mc.level.random.nextDouble() - 0.5) * 0.25;
+            double px = pos.getX() + 0.5 + side * 0.62 + (mc.level.getRandom().nextDouble() - 0.5) * 0.08;
+            double py = pos.getY() + 0.52 + (mc.level.getRandom().nextDouble() - 0.5) * 0.12;
+            double pz = pos.getZ() + 0.5 + (mc.level.getRandom().nextDouble() - 0.5) * 0.25;
             mc.level.addParticle(
                     ParticleTypes.CLOUD,
                     px, py, pz,
-                    side * 0.035, 0.035 + mc.level.random.nextDouble() * 0.02, 0.0
+                    side * 0.035, 0.035 + mc.level.getRandom().nextDouble() * 0.02, 0.0
             );
-            if (mc.level.random.nextInt(3) == 0) {
+            if (mc.level.getRandom().nextInt(3) == 0) {
                 mc.level.addParticle(ParticleTypes.END_ROD, px, py + 0.05, pz, side * 0.02, 0.04, 0.0);
             }
         }

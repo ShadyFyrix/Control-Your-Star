@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "cyou.rimuru.shootingstardemo.lii11i1li", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.l1iil1lii1i", remap = false)
 public final class StrikeTargetMixin {
     @Inject(
             method = "liiillli1l(Lnet/minecraft/server/level/ServerPlayer;DD)Lnet/minecraft/world/phys/Vec3;",

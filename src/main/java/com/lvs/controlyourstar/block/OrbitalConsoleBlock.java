@@ -8,7 +8,6 @@ import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import com.lvs.controlyourstar.item.CoordinateCardItem;
 import com.lvs.controlyourstar.network.ModNetwork;
 import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,7 +34,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
-    public static final MapCodec<OrbitalConsoleBlock> CODEC = simpleCodec(OrbitalConsoleBlock::new);
     public static final double MAX_INTERACT_DIST_SQ = 64.0;
     public static final BooleanProperty LINKED = BooleanProperty.create("linked");
     public static final BooleanProperty ARMED = BooleanProperty.create("armed");
@@ -54,11 +52,6 @@ public class OrbitalConsoleBlock extends HorizontalDirectionalBlock implements E
                 .setValue(FACING, Direction.NORTH)
                 .setValue(LINKED, false)
                 .setValue(ARMED, false));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override

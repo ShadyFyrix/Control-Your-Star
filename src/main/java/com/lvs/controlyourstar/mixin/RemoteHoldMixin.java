@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "cyou.rimuru.shootingstardemo.il1iilli1", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.ll1i111l11", remap = false)
 public final class RemoteHoldMixin {
     @Inject(
             method = "liiillli1l(Lnet/minecraft/world/entity/player/Player;Lcyou/rimuru/rimulib/skill/SkillSet;)Z",

@@ -166,7 +166,7 @@ public final class LiveTacticalMapRenderer {
     }
 
     public static int resolveSurfaceY(int wx, int fallbackY, int wz) {
-        CachedChunk chunk = CHUNK_CACHE.get(ChunkPos.asLong(wx >> 4, wz >> 4));
+        CachedChunk chunk = CHUNK_CACHE.get(ChunkPos.pack(wx >> 4, wz >> 4));
         if (chunk != null) {
             return chunk.heights[((wz & 15) << 4) | (wx & 15)];
         }
@@ -181,7 +181,7 @@ public final class LiveTacticalMapRenderer {
         double[] xz = normToWorld(uNorm, vNorm, viewCenterX, viewCenterZ, zoom);
         int wx = Mth.floor(xz[0]);
         int wz = Mth.floor(xz[1]);
-        CachedChunk chunk = CHUNK_CACHE.get(ChunkPos.asLong(wx >> 4, wz >> 4));
+        CachedChunk chunk = CHUNK_CACHE.get(ChunkPos.pack(wx >> 4, wz >> 4));
         if (chunk != null) {
             int wy = chunk.heights[((wz & 15) << 4) | (wx & 15)];
             return new int[]{wx, wy, wz, 1};
@@ -276,7 +276,7 @@ public final class LiveTacticalMapRenderer {
 
     public static void onRenderTickStart(float partialTick) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null || mc.noRender) {
+        if (mc == null || mc.level == null) {
             ready = false;
             return;
         }
@@ -341,7 +341,7 @@ public final class LiveTacticalMapRenderer {
                     if (chunk == null) {
                         continue;
                     }
-                    long key = ChunkPos.asLong(cx, cz);
+                    long key = ChunkPos.pack(cx, cz);
                     CachedChunk existing = CHUNK_CACHE.getAndMoveToFirst(key);
                     if (existing != null && (gameTime - existing.updatedTick) <= CHUNK_STALE_TICKS) {
                         continue;
@@ -491,7 +491,7 @@ public final class LiveTacticalMapRenderer {
                 int cz = wz >> 4;
 
                 int argb;
-                CachedChunk primaryChunk = CHUNK_CACHE.get(ChunkPos.asLong(cx, cz));
+                CachedChunk primaryChunk = CHUNK_CACHE.get(ChunkPos.pack(cx, cz));
                 if (primaryChunk != null) {
                     if (boxFilter) {
                         double off = bpp * 0.25;
@@ -539,7 +539,7 @@ public final class LiveTacticalMapRenderer {
     private static int samplePointArgb(double wfX, double wfZ, ClientMapCache serverCache) {
         int wx = Mth.floor(wfX);
         int wz = Mth.floor(wfZ);
-        CachedChunk c = CHUNK_CACHE.get(ChunkPos.asLong(wx >> 4, wz >> 4));
+        CachedChunk c = CHUNK_CACHE.get(ChunkPos.pack(wx >> 4, wz >> 4));
         if (c != null) {
             return c.argb[((wz & 15) << 4) | (wx & 15)];
         }

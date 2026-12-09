@@ -28,7 +28,7 @@ import cyou.rimuru.rimulib.client.cinematic.Subject;
 import cyou.rimuru.rimulib.client.render.ScreenFx;
 import cyou.rimuru.rimulib.math.Recolor;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
@@ -108,13 +108,13 @@ public final class ClientLaunchCutscene {
     }
 
     private static void closeContainerScreenCleanly(Minecraft mc) {
-        if (mc == null || mc.screen == null) {
+        if (mc == null || mc.gui.screen() == null) {
             return;
         }
-        if (mc.screen instanceof AbstractContainerScreen<?> && mc.player != null) {
+        if (mc.gui.screen() instanceof AbstractContainerScreen<?> && mc.player != null) {
             mc.player.closeContainer();
         } else {
-            mc.setScreen(null);
+            mc.gui.setScreen(null);
         }
     }
 
@@ -222,7 +222,7 @@ public final class ClientLaunchCutscene {
         if (phase != Phase.IDLE) {
             return true;
         }
-        return exitGraceTicks > 0 && !player.level().hasChunk(player.chunkPosition().x, player.chunkPosition().z);
+        return exitGraceTicks > 0 && !player.level().hasChunk(player.chunkPosition().x(), player.chunkPosition().z());
     }
 
     public static void handleServerPacket(S2CLaunchCutscenePacket pkt) {
@@ -319,7 +319,7 @@ public final class ClientLaunchCutscene {
             if (exitGraceTicks > 0) {
                 exitGraceTicks--;
                 if (mc.player != null && mc.level != null
-                        && mc.level.hasChunk(mc.player.chunkPosition().x, mc.player.chunkPosition().z)) {
+                        && mc.level.hasChunk(mc.player.chunkPosition().x(), mc.player.chunkPosition().z())) {
                     exitGraceTicks = 0;
                 }
             }
@@ -432,7 +432,7 @@ public final class ClientLaunchCutscene {
                 // Gravitia orbits the player's own position — never stream chunks away to distant target coords
                 shouldStream = false;
             } else {
-                Vec3 camPos = mc.gameRenderer.getMainCamera().position();
+                Vec3 camPos = mc.gameRenderer.mainCamera().position();
                 Vec3 consoleCenter = Vec3.atCenterOf(consolePos);
                 double distConsoleSq = camPos.distanceToSqr(consoleCenter);
                 double distTargetSq = camPos.distanceToSqr(targetCenter);
@@ -833,9 +833,9 @@ public final class ClientLaunchCutscene {
         if (phaseTicks >= 16 && phaseTicks <= 24) {
             mc.level.addParticle(
                     ParticleTypes.ELECTRIC_SPARK,
-                    anchor.buttonPos.x + (mc.level.random.nextDouble() - 0.5) * 0.14,
+                    anchor.buttonPos.x + (mc.level.getRandom().nextDouble() - 0.5) * 0.14,
                     anchor.buttonPos.y + 0.04,
-                    anchor.buttonPos.z + (mc.level.random.nextDouble() - 0.5) * 0.14,
+                    anchor.buttonPos.z + (mc.level.getRandom().nextDouble() - 0.5) * 0.14,
                     0.0, 0.06, 0.0
             );
         }

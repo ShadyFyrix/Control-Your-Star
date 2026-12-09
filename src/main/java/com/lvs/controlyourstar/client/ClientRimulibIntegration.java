@@ -103,7 +103,7 @@ public final class ClientRimulibIntegration {
             if (mc.level == null) {
                 return;
             }
-            if (ClientSatelliteCamera.isActive() && mc.screen instanceof SatelliteCameraScreen sat) {
+            if (ClientSatelliteCamera.isActive() && mc.gui.screen() instanceof SatelliteCameraScreen sat) {
                 int tx = sat.getTargetX();
                 int ty = sat.getResolvedTargetY();
                 int tz = sat.getTargetZ();

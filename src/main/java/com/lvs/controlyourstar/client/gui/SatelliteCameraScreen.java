@@ -36,7 +36,7 @@ import cyou.rimuru.rimulib.client.magic.ClientSkills;
 import cyou.rimuru.rimulib.client.ui.SaoUi;
 import cyou.rimuru.rimulib.skill.Skill;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
@@ -48,7 +48,6 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -698,23 +697,22 @@ public class SatelliteCameraScreen extends Screen {
         }
 
         if (minecraft != null) {
-            Window win = minecraft.getWindow();
-            double panUp = 0.0;
+                        double panUp = 0.0;
             double panRight = 0.0;
-            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_W) || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_UP)) panUp += 1.0;
-            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_S) || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_DOWN)) panUp -= 1.0;
-            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_D) || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_RIGHT)) panRight += 1.0;
-            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_A) || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_LEFT)) panRight -= 1.0;
+            if (InputConstants.isKeyDown(InputConstants.KEY_W) || InputConstants.isKeyDown(InputConstants.KEY_UP)) panUp += 1.0;
+            if (InputConstants.isKeyDown(InputConstants.KEY_S) || InputConstants.isKeyDown(InputConstants.KEY_DOWN)) panUp -= 1.0;
+            if (InputConstants.isKeyDown(InputConstants.KEY_D) || InputConstants.isKeyDown(InputConstants.KEY_RIGHT)) panRight += 1.0;
+            if (InputConstants.isKeyDown(InputConstants.KEY_A) || InputConstants.isKeyDown(InputConstants.KEY_LEFT)) panRight -= 1.0;
             if (panUp != 0.0 || panRight != 0.0) {
                 double altScale = Math.max(0.65, Math.abs(ClientSatelliteCamera.getCamY() - targetY) / 48.0);
                 double panSpeed = 1.45 * altScale / Math.max(0.6, ClientSatelliteCamera.getZoom());
                 ClientSatelliteCamera.panScreen(panRight * panSpeed, panUp * panSpeed);
             }
 
-            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_E)) {
+            if (InputConstants.isKeyDown(InputConstants.KEY_E)) {
                 ClientSatelliteCamera.rotateYaw(4.5f);
             }
-            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_Q)) {
+            if (InputConstants.isKeyDown(InputConstants.KEY_Q)) {
                 ClientSatelliteCamera.rotateYaw(-4.5f);
             }
         }
@@ -741,12 +739,12 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // Show the live 3D Minecraft terrain feed directly unobstructed
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         entityHitboxes.clear();
 
         if (hudExpanded) {
@@ -788,7 +786,7 @@ public class SatelliteCameraScreen extends Screen {
         return new int[]{bx, by, bw, bh};
     }
 
-    private void renderOmegaAuthOverlay(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderOmegaAuthOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         long now = System.currentTimeMillis();
         if (omegaAuth.tickExpire(now)) {
             return;
@@ -873,7 +871,7 @@ public class SatelliteCameraScreen extends Screen {
         return false;
     }
 
-    private void renderCollapsedEdgeTab(GuiGraphics graphics, boolean isLeft, int mouseX, int mouseY) {
+    private void renderCollapsedEdgeTab(GuiGraphicsExtractor graphics, boolean isLeft, int mouseX, int mouseY) {
         int tw = 16;
         int th = 38;
         int tx = isLeft ? 4 : (width - tw - 4);
@@ -889,7 +887,7 @@ public class SatelliteCameraScreen extends Screen {
                 hot ? 0xFFFFFFFF : (0xFF000000 | WhiteSpaceHubPanels.CYBER_GLOW));
     }
 
-    private void renderOpticalFrame(GuiGraphics graphics) {
+    private void renderOpticalFrame(GuiGraphicsExtractor graphics) {
         int c = armed ? 0xCCF59E0B : 0xAA38BDF8;
         int m = isLeftRailVisible() ? (leftRailW() + 16) : 24;
         int mRight = isRightRailVisible() ? (rightRailW() + 16) : 24;
@@ -910,7 +908,7 @@ public class SatelliteCameraScreen extends Screen {
                 armed ? WhiteSpaceHubPanels.CYBER_CRIMSON : WhiteSpaceHubPanels.CYBER_CYAN);
     }
 
-    private void renderLeftArsenalRail(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderLeftArsenalRail(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         int lx = 10;
         int ly = TOP_SAFE_RAILS_H;
         int lw = leftRailW();
@@ -963,7 +961,7 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     private void drawCompactSatSkillRow(
-            GuiGraphics g, int x, int y, int w, int h,
+            GuiGraphicsExtractor g, int x, int y, int w, int h,
             TssBridge.SkillMetadata sm, boolean selected, boolean hovered, boolean locked, int cd, boolean busy
     ) {
         int accent = ClientRimulibIntegration.resolveSkillColor(sm.index(), sm.color()) & 0x00FFFFFF;
@@ -984,7 +982,7 @@ public class SatelliteCameraScreen extends Screen {
         }
     }
 
-    private void renderRightTuningRail(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderRightTuningRail(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         RightRailMetrics m = computeRightRail();
         WhiteSpaceHubPanels.drawCyberPanelShell(graphics, m.rx(), m.ry(), m.rw(), m.rh(),
                 armed ? WhiteSpaceHubPanels.CYBER_AMBER : WhiteSpaceHubPanels.CYBER_CYAN);
@@ -1208,7 +1206,7 @@ public class SatelliteCameraScreen extends Screen {
         }
     }
 
-    private void renderMinimalExitDock(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderMinimalExitDock(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         BarLayout bar = computeBarLayout(width);
         int by = height - 31;
         boolean exitHot = inRect(mouseX, bar.exitX(), bar.exitW()) && mouseY >= by && mouseY <= by + PILL_H;
@@ -1216,7 +1214,7 @@ public class SatelliteCameraScreen extends Screen {
                 WhiteSpaceHubPanels.CYBER_CARD, 0xFFFFFFFF, exitHot, -1);
     }
 
-    private void renderTopTelemetryBar(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderTopTelemetryBar(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         TopBarLayout tb = computeTopBarLayout(width);
         int py = TOP_BAR_Y;
         int ph = TOP_BAR_H;
@@ -1309,7 +1307,7 @@ public class SatelliteCameraScreen extends Screen {
         return mouseX >= tb.hudX() && mouseX <= tb.hudX() + tb.hudW() && mouseY >= TOP_BAR_Y + 2 && mouseY <= TOP_BAR_Y + TOP_BAR_H - 2;
     }
 
-    private void renderTopTacticalStrip(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderTopTacticalStrip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         DockAction hovered = hitTopTacticalStrip(mouseX, mouseY);
         int y = TACTICAL_STRIP_Y;
         int h = TACTICAL_STRIP_H;
@@ -1389,7 +1387,7 @@ public class SatelliteCameraScreen extends Screen {
         return DockAction.NONE;
     }
 
-    private void renderHoverAimPill(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderHoverAimPill(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (!isInWorldViewport(mouseX, mouseY)) {
             return;
         }
@@ -1413,7 +1411,7 @@ public class SatelliteCameraScreen extends Screen {
         UiApi.text(graphics, UiApi.Font.MONO, hint, px + pw * 0.5f, py + 11.2f, 0.5f, sc, 0xFFBAE6FD);
     }
 
-    private void renderBottomSaoDock(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderBottomSaoDock(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         int by = height - 31;
         BarLayout bar = computeBarLayout(width);
         DockAction hovered = hitBottomDock(mouseX, mouseY);
@@ -1458,7 +1456,7 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     private void drawDockPill(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int x, int y, int w, int h,
             String text,
             int baseRgb,
@@ -1549,7 +1547,7 @@ public class SatelliteCameraScreen extends Screen {
     ) {
     }
 
-    private void renderLiveEntities(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderLiveEntities(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (minecraft == null || minecraft.level == null) {
             return;
         }
@@ -1681,7 +1679,7 @@ public class SatelliteCameraScreen extends Screen {
         }
     }
 
-    private void renderProjectedTargetAndBlast(GuiGraphics graphics) {
+    private void renderProjectedTargetAndBlast(GuiGraphicsExtractor graphics) {
         int refY = autoY ? Math.max(targetY, 64) : targetY;
         if (minecraft != null && minecraft.level != null && autoY) {
             BlockPos top = minecraft.level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
@@ -1747,7 +1745,7 @@ public class SatelliteCameraScreen extends Screen {
         }
     }
 
-    private void drawProjectedCircleRing(GuiGraphics graphics, double cx, double cy, double cz, float radius, int ringCol) {
+    private void drawProjectedCircleRing(GuiGraphicsExtractor graphics, double cx, double cy, double cz, float radius, int ringCol) {
         int segs = 28;
         ClientSatelliteCamera.ScreenPoint prev = null;
         ClientSatelliteCamera.ScreenPoint first = null;
@@ -1769,7 +1767,7 @@ public class SatelliteCameraScreen extends Screen {
         }
     }
 
-    private static void drawCornerBrackets(GuiGraphics g, int x0, int y0, int x1, int y1, int len, int color) {
+    private static void drawCornerBrackets(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int len, int color) {
         g.fill(x0, y0, x0 + len, y0 + 1, color);
         g.fill(x0, y0, x0 + 1, y0 + len, color);
         g.fill(x1 - len + 1, y0, x1 + 1, y0 + 1, color);
@@ -1780,10 +1778,10 @@ public class SatelliteCameraScreen extends Screen {
         g.fill(x1, y1 - len + 1, x1 + 1, y1 + 1, color);
     }
 
-    private static void drawScreenLine(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {
+    private static void drawScreenLine(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int color) {
         Minecraft mc = Minecraft.getInstance();
-        int maxW = mc != null && mc.screen != null ? mc.screen.width : 1920;
-        int maxH = mc != null && mc.screen != null ? mc.screen.height : 1080;
+        int maxW = mc != null && mc.gui.screen() != null ? mc.gui.screen().width : 1920;
+        int maxH = mc != null && mc.gui.screen() != null ? mc.gui.screen().height : 1080;
         WhiteSpaceHubPanels.drawClippedLine(g, x0, y0, x1, y1, 0, 0, maxW, maxH, color);
     }
 
@@ -2066,7 +2064,7 @@ public class SatelliteCameraScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (button == 0) {
             if (handleOmegaOverlayClick(mouseX, mouseY)) {
                 return true;
             }
@@ -2157,7 +2155,7 @@ public class SatelliteCameraScreen extends Screen {
             return false;
         }
 
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (button == 0) {
             RenderedEntityHitbox best = null;
             double bestDistSq = Double.MAX_VALUE;
             for (RenderedEntityHitbox hb : entityHitboxes) {
@@ -2196,10 +2194,10 @@ public class SatelliteCameraScreen extends Screen {
                 pushConsoleState();
                 return true;
             }
-        } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        } else if (button == 1) {
             rmbDragging = true;
             return true;
-        } else if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+        } else if (button == 2) {
             mmbDragging = true;
             return true;
         }
@@ -2211,14 +2209,14 @@ public class SatelliteCameraScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && activeRightSlider >= 0) {
+        if (button == 0 && activeRightSlider >= 0) {
             activeRightSlider = -1;
             pushConsoleState();
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        if (button == 1) {
             rmbDragging = false;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+        if (button == 2) {
             mmbDragging = false;
         }
         return super.mouseReleased(event);
@@ -2229,7 +2227,7 @@ public class SatelliteCameraScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && activeRightSlider >= 0) {
+        if (button == 0 && activeRightSlider >= 0) {
             applyRightSlider(activeRightSlider, mouseX);
             long now = System.currentTimeMillis();
             if (now - lastSliderPushMs > 100L) {
@@ -2238,13 +2236,13 @@ public class SatelliteCameraScreen extends Screen {
             }
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && rmbDragging) {
+        if (button == 1 && rmbDragging) {
             double alt = Math.max(16.0, Math.abs(ClientSatelliteCamera.getCamY() - targetY));
             double scale = (alt * 1.15) / Math.max(200.0, height);
             ClientSatelliteCamera.panScreen(-dragX * scale, dragY * scale);
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && mmbDragging) {
+        if (button == 2 && mmbDragging) {
             ClientSatelliteCamera.rotateYaw((float) (dragX * 0.45));
             return true;
         }
@@ -2279,30 +2277,30 @@ public class SatelliteCameraScreen extends Screen {
         int keyCode = event.key();
         long nowMs = System.currentTimeMillis();
         if (omegaAuth.isAwaitingCode(nowMs)) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 omegaAuth.reset();
                 playUiClick();
                 ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.omega_cancelled"));
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            if (keyCode == InputConstants.KEY_BACKSPACE) {
                 handleOmegaKeyInput('\b');
                 return true;
             }
-            if ((keyCode >= GLFW.GLFW_KEY_0 && keyCode <= GLFW.GLFW_KEY_9)
-                    || (keyCode >= GLFW.GLFW_KEY_KP_0 && keyCode <= GLFW.GLFW_KEY_KP_9)) {
+            if ((keyCode >= InputConstants.KEY_0 && keyCode <= InputConstants.KEY_9)
+                    || (keyCode >= InputConstants.KEY_NUMPAD0 && keyCode <= InputConstants.KEY_NUMPAD9)) {
                 return true; // handled in charTyped so digits don't switch weapons
             }
         }
-        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_6) {
-            int slot = keyCode - GLFW.GLFW_KEY_1;
+        if (keyCode >= InputConstants.KEY_1 && keyCode <= InputConstants.KEY_6) {
+            int slot = keyCode - InputConstants.KEY_1;
             List<TssBridge.SkillMetadata> skills = ClientConsoleState.getSkills();
             if (slot < skills.size()) {
                 selectSkill(skills.get(slot).index());
             }
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == InputConstants.KEY_ESCAPE) {
             if (omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
                 omegaAuth.reset();
                 playUiClick();
@@ -2311,22 +2309,22 @@ public class SatelliteCameraScreen extends Screen {
             onClose();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_V) {
+        if (keyCode == InputConstants.KEY_V) {
             playUiClick();
             ClientSatelliteCamera.toggleObliqueMode();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_N) {
+        if (keyCode == InputConstants.KEY_N) {
             playUiClick();
             ClientSatelliteCamera.toggleNightVision();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_R) {
+        if (keyCode == InputConstants.KEY_R) {
             playUiClick();
             ClientSatelliteCamera.resetGimbal();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_SPACE && armed) {
+        if (keyCode == InputConstants.KEY_SPACE && armed) {
             onLaunchPressed();
             return true;
         }

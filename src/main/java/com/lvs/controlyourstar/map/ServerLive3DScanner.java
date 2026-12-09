@@ -86,7 +86,7 @@ public final class ServerLive3DScanner {
             }
         }
 
-        ChunkAccess centerChunk = chunks[centerChunkPos.x - minChunkX][centerChunkPos.z - minChunkZ];
+        ChunkAccess centerChunk = chunks[centerChunkPos.x() - minChunkX][centerChunkPos.z() - minChunkZ];
         int centerSurface = centerChunk != null
                 ? centerChunk.getHeight(Heightmap.Types.WORLD_SURFACE, centerX & 15, centerZ & 15)
                 : 64;

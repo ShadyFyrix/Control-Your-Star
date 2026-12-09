@@ -15,15 +15,13 @@ import com.lvs.controlyourstar.compat.cinematic.CinematicCompat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
-import net.minecraft.client.renderer.state.CameraRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -118,7 +116,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
             OrbitalConsoleBlockEntity be,
             float partialTick,
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             SubmitNodeCollector collector,
             ItemStackRenderState dockedRemoteState
     ) {
@@ -376,7 +374,7 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
 
     private static void renderInteractiveArmIfActive(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             BlockPos pos,
@@ -500,12 +498,12 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
         yRot += (float) ConsoleHubLayout.DESK_WING_YAW_DEG;
         poseStack.pushPose();
         poseStack.translate(dockRel.x, dockRel.y, dockRel.z);
-        poseStack.mulPose(Axis.YP.rotationDegrees(yRot));
-        poseStack.mulPose(Axis.XP.rotationDegrees(pitchDeg));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(rollDeg));
+        poseStack.rotateDegrees(Axis.YP, yRot);
+        poseStack.rotateDegrees(Axis.XP, pitchDeg);
+        poseStack.rotateDegrees(Axis.ZP, rollDeg);
         poseStack.scale(0.32f, 0.32f, 0.32f);
         if (!dockedRemoteState.isEmpty()) {
-            dockedRemoteState.submit(poseStack, collector, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+            dockedRemoteState.submit(poseStack, collector, 0x00F000F0, OverlayTexture.NO_OVERLAY, 0);
         }
         poseStack.popPose();
     }

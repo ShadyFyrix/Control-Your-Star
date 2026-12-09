@@ -2,7 +2,7 @@ package com.lvs.controlyourstar.client.render;
 
 import com.lvs.controlyourstar.bridge.TssBridge;
 import com.lvs.controlyourstar.bridge.TssPreviewMode;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.Locale;
 
@@ -84,7 +84,7 @@ public final class WeaponFootprintRenderer {
      * inside {@code R}. Returns {@code true} only when a measurable blast perimeter extends off-screen.
      */
     public static boolean drawFootprint(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             TssBridge.SkillMetadata skill,
             float power,
             double cx,
@@ -135,7 +135,7 @@ public final class WeaponFootprintRenderer {
     }
 
     private static void drawSevenStarsDipper(
-            GuiGraphics g, double cx, double cy, double cz, float radius,
+            GuiGraphicsExtractor g, double cx, double cy, double cz, float radius,
             double minX, double minY, double maxX, double maxY,
             int argb, Projector projector, DrawAccumulator acc
     ) {
@@ -152,7 +152,7 @@ public final class WeaponFootprintRenderer {
     }
 
     private static void drawGravitiaSingularityMarker(
-            GuiGraphics g, double cx, double cy, double cz, float r,
+            GuiGraphicsExtractor g, double cx, double cy, double cz, float r,
             double minX, double minY, double maxX, double maxY,
             int primaryArgb, int secondaryArgb, Projector projector, DrawAccumulator acc
     ) {
@@ -169,7 +169,7 @@ public final class WeaponFootprintRenderer {
     }
 
     private static void drawCircle(
-            GuiGraphics g, double cx, double cy, double cz, double radius, int segs,
+            GuiGraphicsExtractor g, double cx, double cy, double cz, double radius, int segs,
             double minX, double minY, double maxX, double maxY,
             int argb, Projector projector, DrawAccumulator acc
     ) {
@@ -184,7 +184,7 @@ public final class WeaponFootprintRenderer {
     }
 
     private static void drawPolygon(
-            GuiGraphics g, double[] wx, double[] wz, int count, double cy,
+            GuiGraphicsExtractor g, double[] wx, double[] wz, int count, double cy,
             double minX, double minY, double maxX, double maxY,
             int argb, Projector projector, DrawAccumulator acc
     ) {
@@ -215,7 +215,7 @@ public final class WeaponFootprintRenderer {
     }
 
     private static void drawSegment(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             double x0, double y0, double z0,
             double x1, double y1, double z1,
             double minX, double minY, double maxX, double maxY,

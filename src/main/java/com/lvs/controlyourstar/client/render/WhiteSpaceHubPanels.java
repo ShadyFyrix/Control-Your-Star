@@ -11,12 +11,14 @@ import com.lvs.controlyourstar.client.render.WhiteSpaceLayout.RightHitKind;
 import com.lvs.controlyourstar.data.SavedWaypoint;
 import com.lvs.controlyourstar.network.S2CConsoleSyncPacket;
 import com.lvs.controlyourstar.network.S2CMapTilePacket;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import cyou.rimuru.rimulib.api.SkillApi;
 import cyou.rimuru.rimulib.bulwark.WardInfo;
 import cyou.rimuru.rimulib.client.api.UiApi;
@@ -27,9 +29,9 @@ import cyou.rimuru.rimulib.client.magic.SkillColors;
 import cyou.rimuru.rimulib.client.ui.SaoUi;
 import cyou.rimuru.rimulib.skill.Skill;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.GuiRenderer;
-import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.core.BlockPos;
@@ -37,6 +39,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -131,6 +134,12 @@ public final class WhiteSpaceHubPanels {
 
     private static GuiRenderState panelGuiState;
     private static GuiRenderer panelGuiRenderer;
+    private static volatile RenderTarget activeOffscreenTarget;
+    private static final Vector4f CLEAR_TRANSPARENT = new Vector4f(0.0f, 0.0f, 0.0f, 0.0f);
+
+    public static RenderTarget getActiveOffscreenTarget() {
+        return activeOffscreenTarget;
+    }
 
     private static TextureTarget leftFbo;
     private static TextureTarget centerFbo;
@@ -222,7 +231,7 @@ public final class WhiteSpaceHubPanels {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.noRender) {
+        if (mc.level == null) {
             return;
         }
         if (mc.level != lastLevelIdentity) {
@@ -391,7 +400,7 @@ public final class WhiteSpaceHubPanels {
         return h;
     }
 
-    private static void renderLeftWingContent(GuiGraphics g, PanelStateSnapshot snap) {
+    private static void renderLeftWingContent(GuiGraphicsExtractor g, PanelStateSnapshot snap) {
 
         int w = WhiteSpaceLayout.LEFT_W;
         int h = WhiteSpaceLayout.LEFT_H;
@@ -440,7 +449,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawTssWeaponCard(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int cx, int cy, int cw, int ch,
             TssBridge.SkillMetadata sm,
             int slotIdx,
@@ -453,7 +462,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawTssWeaponCard(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int cx, int cy, int cw, int ch,
             TssBridge.SkillMetadata sm,
             int slotIdx,
@@ -467,7 +476,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawTssWeaponCard(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int cx, int cy, int cw, int ch,
             TssBridge.SkillMetadata sm,
             int slotIdx,
@@ -558,7 +567,7 @@ public final class WhiteSpaceHubPanels {
                 selected ? 0xFF04101B : 0xFFFFFFFF);
     }
 
-    private static void renderCenterHubContent(GuiGraphics g, PanelStateSnapshot snap) {
+    private static void renderCenterHubContent(GuiGraphicsExtractor g, PanelStateSnapshot snap) {
 
         int w = WhiteSpaceLayout.CENTER_W;
         int h = WhiteSpaceLayout.CENTER_H;
@@ -706,8 +715,8 @@ public final class WhiteSpaceHubPanels {
                                 vx + 2.0, vy + 2.0, vx + vw - 2.0, vy + vh - 2.0, wardCol);
                     }
                     case WardInfo.EVERYWHERE -> {
-                        g.renderOutline(vx + 3, vy + 3, vw - 6, vh - 6, wardCol);
-                        g.renderOutline(vx + 4, vy + 4, vw - 8, vh - 8, wardCol);
+                        g.outline(vx + 3, vy + 3, vw - 6, vh - 6, wardCol);
+                        g.outline(vx + 4, vy + 4, vw - 8, vh - 8, wardCol);
                     }
                     default -> {
                     }
@@ -964,7 +973,7 @@ public final class WhiteSpaceHubPanels {
 
     }
 
-    private static void renderRightWingContent(GuiGraphics g, PanelStateSnapshot snap, List<TargetEntry> entries) {
+    private static void renderRightWingContent(GuiGraphicsExtractor g, PanelStateSnapshot snap, List<TargetEntry> entries) {
 
         int w = WhiteSpaceLayout.RIGHT_W;
         int h = WhiteSpaceLayout.RIGHT_H;
@@ -1229,7 +1238,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawTargetDirectoryRow(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int rx, int ry, int rw, int rh, int deleteX,
             TargetEntry entry,
             boolean isCurrent,
@@ -1272,7 +1281,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawRangeSliderRow(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int sx, int sy, int sw,
             int trackX0, int trackX1,
             int minusX, int plusX, int stepY,
@@ -1287,7 +1296,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawRangeSliderRow(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int sx, int sy, int sw,
             int trackX0, int trackX1,
             int minusX, int plusX, int stepY,
@@ -1322,7 +1331,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawCyberSliderRow(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int sx, int sy, int sw,
             int trackX0, int trackX1,
             String label,
@@ -1338,7 +1347,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     private static void drawSliderTrackAndKnob(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int trackX, int trackX1, int trackY,
             float norm, int accentRgb, boolean hovered
     ) {
@@ -1354,7 +1363,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawRoundedPlate(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int x, int y, int w, int h,
             int fillRgb, float fillAlpha,
             int borderRgb, float borderAlpha,
@@ -1369,7 +1378,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static void drawCyberTogglePill(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             int x, int y, int w, int h,
             String text,
             int fillRgb,
@@ -1392,7 +1401,7 @@ public final class WhiteSpaceHubPanels {
         }
     }
 
-    public static void drawCyberPanelShell(GuiGraphics g, int x, int y, int w, int h, int rimRgb) {
+    public static void drawCyberPanelShell(GuiGraphicsExtractor g, int x, int y, int w, int h, int rimRgb) {
         SaoUi.shadow(g, x, y + 2, w, h, 0x02060B, 0.50f, SaoUi.C8, false);
         drawRoundedPlate(g, x, y, w, h, CYBER_BG, 0.90f, rimRgb, 0.72f, SaoUi.C8);
         int scanCol = 0x1038BDF8;
@@ -1403,7 +1412,7 @@ public final class WhiteSpaceHubPanels {
         SaoUi.plate(g, x + 22, y + h - 2, w - 44, 2, rimRgb, 0.85f, SaoUi.PILL, false);
     }
 
-    public static void drawOrbitalRadarReticle(GuiGraphics g, int cx, int cy, int outerR, int rgb, boolean armed) {
+    public static void drawOrbitalRadarReticle(GuiGraphicsExtractor g, int cx, int cy, int outerR, int rgb, boolean armed) {
         int arm = Math.min(18, Math.max(11, outerR / 3));
         int gap = 5;
         int tickCol = 0xDD000000 | (rgb & 0x00FFFFFF);
@@ -1414,7 +1423,7 @@ public final class WhiteSpaceHubPanels {
         SaoUi.disc(g, cx - 2, cy - 2, 4, armed ? CYBER_CRIMSON : 0xFFFFFF, 0.95f, SaoUi.FACE);
     }
 
-    public static void drawCenterAimCrosshair(GuiGraphics g, int cx, int cy, int rgb) {
+    public static void drawCenterAimCrosshair(GuiGraphicsExtractor g, int cx, int cy, int rgb) {
         int tickCol = 0xCC000000 | (rgb & 0x00FFFFFF);
         g.fill(cx - 10, cy, cx - 4, cy + 1, tickCol);
         g.fill(cx + 5, cy, cx + 11, cy + 1, tickCol);
@@ -1424,7 +1433,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     private static void draw2DWardRing(
-            GuiGraphics g, double cx, double cz, float radius,
+            GuiGraphicsExtractor g, double cx, double cz, float radius,
             int vx, int vy, int vw, int vh, int argb
     ) {
         int segs = 32;
@@ -1450,7 +1459,7 @@ public final class WhiteSpaceHubPanels {
         drawClippedLine(g, prevX, prevY, firstX, firstY, vx + 2.0, vy + 2.0, vx + vw - 2.0, vy + vh - 2.0, argb);
     }
 
-    public static void drawTargetCornerBrackets(GuiGraphics g, int x0, int y0, int x1, int y1, int len, int color) {
+    public static void drawTargetCornerBrackets(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int len, int color) {
         g.fill(x0, y0, x0 + len, y0 + 2, color);
         g.fill(x0, y0, x0 + 2, y0 + len, color);
         g.fill(x1 - len, y0, x1, y0 + 2, color);
@@ -1462,7 +1471,7 @@ public final class WhiteSpaceHubPanels {
     }
 
     public static boolean drawClippedLine(
-            GuiGraphics g,
+            GuiGraphicsExtractor g,
             double x0, double y0, double x1, double y1,
             double minX, double minY, double maxX, double maxY,
             int color
@@ -1507,7 +1516,7 @@ public final class WhiteSpaceHubPanels {
             TextureTarget fbo,
             int logicalW,
             int logicalH,
-            Consumer<GuiGraphics> drawer
+            Consumer<GuiGraphicsExtractor> drawer
     ) {
         if (fbo == null || fbo.getColorTexture() == null || fbo.getColorTextureView() == null) {
             return;
@@ -1516,21 +1525,19 @@ public final class WhiteSpaceHubPanels {
             panelGuiState = new GuiRenderState();
             panelGuiRenderer = new GuiRenderer(
                     panelGuiState,
-                    mc.renderBuffers().bufferSource(),
-                    mc.gameRenderer.getSubmitNodeStorage(),
-                    mc.gameRenderer.getFeatureRenderDispatcher(),
+                    mc.gameRenderer.featureRenderDispatcher(),
                     List.of()
             );
         }
         if (fbo.getDepthTexture() != null) {
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                    fbo.getColorTexture(), 0, fbo.getDepthTexture(), 1.0);
+                    fbo.getColorTexture(), CLEAR_TRANSPARENT, fbo.getDepthTexture(), 1.0);
         } else {
-            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(fbo.getColorTexture(), 0);
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(fbo.getColorTexture(), CLEAR_TRANSPARENT);
         }
 
         panelGuiState.reset();
-        GuiGraphics g = new GuiGraphics(mc, panelGuiState, 0, 0);
+        GuiGraphicsExtractor g = new GuiGraphicsExtractor(mc, panelGuiState, 0, 0);
         float scaleX = (float) mc.getWindow().getGuiScaledWidth() / (float) Math.max(1, logicalW);
         float scaleY = (float) mc.getWindow().getGuiScaledHeight() / (float) Math.max(1, logicalH);
         g.pose().pushMatrix();
@@ -1538,20 +1545,17 @@ public final class WhiteSpaceHubPanels {
         drawer.accept(g);
         g.pose().popMatrix();
 
-        GpuTextureView prevColor = RenderSystem.outputColorTextureOverride;
-        GpuTextureView prevDepth = RenderSystem.outputDepthTextureOverride;
+        RenderTarget prevTarget = activeOffscreenTarget;
         try {
-            RenderSystem.outputColorTextureOverride = fbo.getColorTextureView();
-            RenderSystem.outputDepthTextureOverride = fbo.getDepthTextureView();
-            panelGuiRenderer.incrementFrameNumber();
-            panelGuiRenderer.render(RenderSystem.getShaderFog());
+            activeOffscreenTarget = fbo;
+            panelGuiRenderer.render();
+            panelGuiRenderer.endFrame();
         } finally {
-            RenderSystem.outputColorTextureOverride = prevColor;
-            RenderSystem.outputDepthTextureOverride = prevDepth;
+            activeOffscreenTarget = prevTarget;
         }
     }
 
-    public static void blitRawTexture(GuiGraphics g, Identifier tex, float x0, float y0, float x1, float y1, float u0, float vTop, float u1, float vBot) {
+    public static void blitRawTexture(GuiGraphicsExtractor g, Identifier tex, float x0, float y0, float x1, float y1, float u0, float vTop, float u1, float vBot) {
         g.blit(tex, Math.round(x0), Math.round(x1), Math.round(y0), Math.round(y1), u0, u1, vTop, vBot);
     }
 
@@ -1575,7 +1579,8 @@ public final class WhiteSpaceHubPanels {
                 label,
                 logicalW * WhiteSpaceLayout.FBO_SCALE,
                 logicalH * WhiteSpaceLayout.FBO_SCALE,
-                true
+                GpuFormat.RGBA8_UNORM,
+                GpuFormat.D32_FLOAT
         );
     }
 

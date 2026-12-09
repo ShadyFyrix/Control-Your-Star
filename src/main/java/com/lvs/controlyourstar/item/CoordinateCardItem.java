@@ -112,7 +112,7 @@ public class CoordinateCardItem extends Item {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put(TAG_DATA, wp.toNbt()));
         TssSounds.playWorld(level, player.blockPosition(), TssSounds.confirm(), SoundSource.PLAYERS, 0.65f, 1.05f);
         if (overrideLabel == null) {
-            player.displayClientMessage(Component.translatable("message.control_your_star.card_saved", pos.getX(), pos.getY(), pos.getZ()), true);
+            player.sendOverlayMessage(Component.translatable("message.control_your_star.card_saved", pos.getX(), pos.getY(), pos.getZ()));
         }
     }
 

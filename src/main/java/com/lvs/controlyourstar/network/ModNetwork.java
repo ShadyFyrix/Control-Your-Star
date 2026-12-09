@@ -53,13 +53,13 @@ public final class ModNetwork {
         registerC2S(C2SUpdateLaunchPolicyPacket.TYPE, C2SUpdateLaunchPolicyPacket.STREAM_CODEC, C2SUpdateLaunchPolicyPacket::handleServer);
 
         // S2C payload types
-        PayloadTypeRegistry.playS2C().register(S2CConsoleSyncPacket.TYPE, S2CConsoleSyncPacket.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(S2CMapTilePacket.TYPE, S2CMapTilePacket.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(S2CConsoleFeedbackPacket.TYPE, S2CConsoleFeedbackPacket.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(S2CSatelliteCameraPacket.TYPE, S2CSatelliteCameraPacket.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(S2CLaunchCutscenePacket.TYPE, S2CLaunchCutscenePacket.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(S2CLive3DPacket.TYPE, S2CLive3DPacket.STREAM_CODEC);
-        PayloadTypeRegistry.playS2C().register(S2CLaunchPolicyPacket.TYPE, S2CLaunchPolicyPacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CConsoleSyncPacket.TYPE, S2CConsoleSyncPacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CMapTilePacket.TYPE, S2CMapTilePacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CConsoleFeedbackPacket.TYPE, S2CConsoleFeedbackPacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CSatelliteCameraPacket.TYPE, S2CSatelliteCameraPacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CLaunchCutscenePacket.TYPE, S2CLaunchCutscenePacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CLive3DPacket.TYPE, S2CLive3DPacket.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(S2CLaunchPolicyPacket.TYPE, S2CLaunchPolicyPacket.STREAM_CODEC);
 
         S2CWardAlertPacket.registerServer();
     }
@@ -84,7 +84,7 @@ public final class ModNetwork {
             StreamCodec<RegistryFriendlyByteBuf, T> codec,
             BiConsumer<T, ServerPlayer> handler
     ) {
-        PayloadTypeRegistry.playC2S().register(type, codec);
+        PayloadTypeRegistry.serverboundPlay().register(type, codec);
         ServerPlayNetworking.registerGlobalReceiver(type, (payload, context) -> {
             ServerPlayer player = context.player();
             context.server().execute(() -> handler.accept(payload, player));

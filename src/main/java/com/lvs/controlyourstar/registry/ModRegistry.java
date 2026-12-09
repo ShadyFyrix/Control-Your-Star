@@ -5,9 +5,9 @@ import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.item.CoordinateCardItem;
 import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -107,13 +107,13 @@ public final class ModRegistry {
         ORBITAL_CONSOLE_MENU_INSTANCE = Registry.register(
                 BuiltInRegistries.MENU,
                 ORBITAL_CONSOLE_ID,
-                new ExtendedScreenHandlerType<>(OrbitalConsoleMenu::fromNetwork, BlockPos.STREAM_CODEC)
+                new ExtendedMenuType<>(OrbitalConsoleMenu::fromNetwork, BlockPos.STREAM_CODEC)
         );
 
         CREATIVE_TAB_INSTANCE = Registry.register(
                 BuiltInRegistries.CREATIVE_MODE_TAB,
                 CREATIVE_TAB_ID,
-                FabricItemGroup.builder()
+                FabricCreativeModeTab.builder()
                         .title(Component.translatable("itemGroup.control_your_star"))
                         .icon(() -> new ItemStack(ORBITAL_CONSOLE_ITEM_INSTANCE))
                         .displayItems((params, output) -> {

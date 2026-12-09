@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(LevelRenderer.class)
 public abstract class OrbitalLevelRendererMixin {
     @Redirect(
-            method = "cullTerrain",
+            method = "repositionCamera",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;getX()D"
@@ -26,7 +26,7 @@ public abstract class OrbitalLevelRendererMixin {
     }
 
     @Redirect(
-            method = "cullTerrain",
+            method = "repositionCamera",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;getY()D"
@@ -38,7 +38,7 @@ public abstract class OrbitalLevelRendererMixin {
     }
 
     @Redirect(
-            method = "cullTerrain",
+            method = "repositionCamera",
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/client/player/LocalPlayer;getZ()D"

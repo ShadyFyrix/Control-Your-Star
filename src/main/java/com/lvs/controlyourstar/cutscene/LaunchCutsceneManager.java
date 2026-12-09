@@ -330,8 +330,8 @@ public final class LaunchCutsceneManager {
             return result.success();
         }
 
-        ChunkPos consoleChunk = new ChunkPos(cPos);
-        ChunkPos bodyChunk = new ChunkPos(player.blockPosition());
+        ChunkPos consoleChunk = ChunkPos.containing(cPos);
+        ChunkPos bodyChunk = ChunkPos.containing(player.blockPosition());
         ChunkPos targetChunk = new ChunkPos(SectionPos.blockToSectionCoord(tx), SectionPos.blockToSectionCoord(tz));
 
         ServerChunkCache cache = level.getChunkSource();

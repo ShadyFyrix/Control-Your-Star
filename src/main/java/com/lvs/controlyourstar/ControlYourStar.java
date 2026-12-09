@@ -16,7 +16,7 @@ import com.mojang.logging.LogUtils;
 import cyou.rimuru.rimulib.RimuMod;
 import cyou.rimuru.rimulib.api.RimulibApi;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -68,7 +68,7 @@ public final class ControlYourStar implements ModInitializer {
             }
         });
 
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> {
             OrbitalCameraManager.exit(player, true);
             LaunchCutsceneManager.finish(player, true);
         });

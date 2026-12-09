@@ -15,11 +15,11 @@ import com.lvs.controlyourstar.registry.ModRegistry;
 import cyou.rimuru.rimulib.client.api.MenuApi;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
-import org.lwjgl.glfw.GLFW;
 
 public final class ClientInit implements ClientModInitializer {
     @Override
@@ -47,17 +47,17 @@ public final class ClientInit implements ClientModInitializer {
     }
 
     public static void onKeyPress(int key, int action) {
-        if (action != GLFW.GLFW_PRESS || Minecraft.getInstance().screen != null) {
+        if (action != InputConstants.PRESS || Minecraft.getInstance().gui.screen() != null) {
             return;
         }
         if (ClientLaunchCutscene.isActive()) {
             KeyMapping filmKey = MenuApi.filmKey();
-            boolean isSkipKey = key == GLFW.GLFW_KEY_ESCAPE
+            boolean isSkipKey = key == InputConstants.KEY_ESCAPE
                     || (filmKey != null && filmKey.matches(new net.minecraft.client.input.KeyEvent(key, 0, 0)));
             if (isSkipKey) {
                 ClientLaunchCutscene.skipOrExit();
             }
-        } else if (key == GLFW.GLFW_KEY_ESCAPE && CinematicCompat.isOurConsoleSceneActive()) {
+        } else if (key == InputConstants.KEY_ESCAPE && CinematicCompat.isOurConsoleSceneActive()) {
             CinematicCompat.dropActiveScene();
         }
     }

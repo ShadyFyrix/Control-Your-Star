@@ -7,8 +7,6 @@ import com.lvs.controlyourstar.client.render.ConsoleHubLayout.PanelPlane;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -79,7 +77,7 @@ public final class HubRenderHelper {
      * preventing beams, slabs, and glass covers from punching depth holes through behind-console terrain or holograms.
      */
     private static RenderType holoTranslucent(Identifier tex) {
-        return RenderTypes.entityTranslucentEmissive(tex, false);
+        return RenderTypes.entityTranslucentEmissive(tex);
     }
 
     public static boolean hasTextureResource(Identifier rl) {
@@ -101,7 +99,7 @@ public final class HubRenderHelper {
      */
     public static void drawProjectorBeams(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             boolean linked,
@@ -148,7 +146,7 @@ public final class HubRenderHelper {
      */
     public static void drawHubPanelsFromFbo(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             List<TssBridge.SkillMetadata> skills,
@@ -194,21 +192,21 @@ public final class HubRenderHelper {
         int tintArgb = (bootAlphaByte << 24) | 0x00FFFFFF;
         drawPanelQuad(
                 poseStack,
-                buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.CENTER_TEX)),
+                buffer.getBuffer(RenderTypes.entityTranslucentCull(WhiteSpaceHubPanels.CENTER_TEX)),
                 refOrigin, centerPlane,
                 -centerPlane.halfWidth(), -centerPlane.halfHeight(), centerPlane.halfWidth(), centerPlane.halfHeight(),
                 0.0045, tintArgb, 0.0f, 1.0f, 1.0f, 0.0f
         );
         drawPanelQuad(
                 poseStack,
-                buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX)),
+                buffer.getBuffer(RenderTypes.entityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX)),
                 refOrigin, leftWing,
                 -leftWing.halfWidth(), -leftWing.halfHeight(), leftWing.halfWidth(), leftWing.halfHeight(),
                 0.0045, tintArgb, 0.0f, 1.0f, 1.0f, 0.0f
         );
         drawPanelQuad(
                 poseStack,
-                buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.RIGHT_TEX)),
+                buffer.getBuffer(RenderTypes.entityTranslucentCull(WhiteSpaceHubPanels.RIGHT_TEX)),
                 refOrigin, rightWing,
                 -rightWing.halfWidth(), -rightWing.halfHeight(), rightWing.halfWidth(), rightWing.halfHeight(),
                 0.0045, tintArgb, 0.0f, 1.0f, 1.0f, 0.0f
@@ -230,7 +228,7 @@ public final class HubRenderHelper {
         if (!idleCompact && skills != null && !skills.isEmpty()) {
             int offset = Mth.clamp(skillScrollOffset, 0, Math.max(0, skills.size() - 6));
             int count = Math.min(6, Math.max(0, skills.size() - offset));
-            VertexConsumer leftVc = buffer.getBuffer(RenderTypes.itemEntityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX));
+            VertexConsumer leftVc = buffer.getBuffer(RenderTypes.entityTranslucentCull(WhiteSpaceHubPanels.LEFT_TEX));
             for (int i = 0; i < count; i++) {
                 boolean selected = skills.get(offset + i).index() == selectedSkillIndex;
                 float spring = (cardHoverSprings != null && i < cardHoverSprings.length)
@@ -274,7 +272,7 @@ public final class HubRenderHelper {
         );
     }
 
-    private static void drawCrystalBacking(PoseStack poseStack, MultiBufferSource buffer, Vec3 refOrigin, PanelPlane plane, boolean armed) {
+    private static void drawCrystalBacking(PoseStack poseStack, SubmitBufferSource buffer, Vec3 refOrigin, PanelPlane plane, boolean armed) {
         drawPanelPlate(poseStack, buffer, refOrigin, plane,
                 -plane.halfWidth() + 0.01, -plane.halfHeight() + 0.01,
                 plane.halfWidth() - 0.01, plane.halfHeight() - 0.01,
@@ -286,7 +284,7 @@ public final class HubRenderHelper {
                 0.004, 0.006, rim);
     }
 
-    private static void drawCrystalSlab(PoseStack poseStack, MultiBufferSource buffer, Vec3 refOrigin, PanelPlane plane, boolean armed) {
+    private static void drawCrystalSlab(PoseStack poseStack, SubmitBufferSource buffer, Vec3 refOrigin, PanelPlane plane, boolean armed) {
         int slabCol = armed ? 0x261C1408 : 0x22091522;
         int rimCol = armed ? 0x99F4B63F : 0x8838BDF8;
         VertexConsumer vcHolo = buffer.getBuffer(holoTranslucent(WHITE_TEX));
@@ -312,7 +310,7 @@ public final class HubRenderHelper {
      */
     private static void drawPanelBackplate(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane plane,
             boolean armed,
@@ -382,7 +380,7 @@ public final class HubRenderHelper {
 
     private static void drawHologramTopCrown(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane centerPlane,
             boolean armed,
@@ -474,7 +472,7 @@ public final class HubRenderHelper {
 
     public static void drawPhysicalDeckHardware(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             DeckAnimParams p
@@ -1098,7 +1096,7 @@ public final class HubRenderHelper {
 
     public static void drawRearSwitchboardHardware(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             RearSwitchState s
@@ -1256,7 +1254,7 @@ public final class HubRenderHelper {
      */
     public static void drawPhysicalDeckOverlayGlass(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             double armAnim,
@@ -1284,7 +1282,7 @@ public final class HubRenderHelper {
         Vec3 tabBl = hingedPoint(basis, tu0, wv0, wv1, bY, 0.010, cosH, sinH).subtract(refOrigin);
         Vec3 tabBr = hingedPoint(basis, tu1, wv0, wv1, bY, 0.010, cosH, sinH).subtract(refOrigin);
         Vec3 tabTr = hingedPoint(basis, tu1, fV1, wv1, bY, 0.010, cosH, sinH).subtract(refOrigin);
-        VertexConsumer tabVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(TEX_COPPER));
+        VertexConsumer tabVc = buffer.getBuffer(RenderTypes.entityCutout(TEX_COPPER));
         emitQuad(poseStack, tabVc, tabTl, tabBl, tabBr, tabTr, frameCol, 0f, 0f, 1f, 1f);
     }
 
@@ -1293,7 +1291,7 @@ public final class HubRenderHelper {
      */
     public static void drawInteractivePlayerArm(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             double targetU,
@@ -1378,7 +1376,7 @@ public final class HubRenderHelper {
      */
     public static void drawLaunchCutscenePressArm(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             double targetU,
@@ -1471,7 +1469,7 @@ public final class HubRenderHelper {
      */
     private static void drawGravitiaPlanetGyro(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             VertexConsumer holoVc,
             Vec3 center,
             ConsoleBasis basis,
@@ -1480,7 +1478,7 @@ public final class HubRenderHelper {
             boolean gravPending,
             boolean hovered
     ) {
-        VertexConsumer solidVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(WHITE_TEX));
+        VertexConsumer solidVc = buffer.getBuffer(RenderTypes.entityCutout(WHITE_TEX));
         double speedMul = gravPending ? 2.4 : (hovered ? 1.55 : 1.0);
 
         // 1. High-Res Shaded 3D Planet Earth Core (12x24 smooth sphere, sunlit hemisphere + twilight shadow)
@@ -1695,13 +1693,13 @@ public final class HubRenderHelper {
      */
     private static void drawLiveElbowInstrumentsAndSubScreen(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             VertexConsumer holoVc,
             Vec3 refOrigin,
             ConsoleBasis basis,
             DeckAnimParams p
     ) {
-        VertexConsumer solidVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(WHITE_TEX));
+        VertexConsumer solidVc = buffer.getBuffer(RenderTypes.entityCutout(WHITE_TEX));
         double podTopY = 15.56 / 16.0 + 0.004;
 
         // 1. Right Elbow Orbital Compass (bu = +0.64, bv = -0.04, yaw = -22.5 deg, local ly = 0.19)
@@ -1830,7 +1828,7 @@ public final class HubRenderHelper {
 
     private static void drawAngledLeverBox(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             double u0,
@@ -1856,7 +1854,7 @@ public final class HubRenderHelper {
         Vec3 tBr = hingedPoint(basis, u1, hingeV + halfT, hingeV, baseY, length, cos, sin).subtract(refOrigin);
         Vec3 tBl = hingedPoint(basis, u0, hingeV + halfT, hingeV, baseY, length, cos, sin).subtract(refOrigin);
 
-        VertexConsumer vc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(tex));
+        VertexConsumer vc = buffer.getBuffer(RenderTypes.entityCutout(tex));
         emitQuad(poseStack, vc, tBl, tFl, tFr, tBr, argb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, vc, bFl, bFr, tFr, tFl, argb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, vc, bBr, bBl, tBl, tBr, argb, 0f, 0f, 1f, 1f);
@@ -1866,7 +1864,7 @@ public final class HubRenderHelper {
 
     private static void drawBayHoverRim(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane deck,
             double px0, double py0, double px1, double py1,
@@ -1889,7 +1887,7 @@ public final class HubRenderHelper {
      */
     public static void drawSupercomputerCoreAndVents(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             boolean linked,
@@ -2041,7 +2039,7 @@ public final class HubRenderHelper {
      */
     public static void drawAmbientHardwareV2(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             boolean linked,
@@ -2167,7 +2165,7 @@ public final class HubRenderHelper {
 
     private static void drawHingedCover(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             ConsoleBasis basis,
             double u0, double v0, double u1, double v1,
@@ -2189,7 +2187,7 @@ public final class HubRenderHelper {
         VertexConsumer glassVc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
         emitQuad(poseStack, glassVc, gTopTl, gTopBl, gTopBr, gTopTr, glassArgb, 0f, 0f, 1f, 1f);
 
-        VertexConsumer frameVc = buffer.getBuffer(RenderTypes.entityCutoutNoCull(WHITE_TEX));
+        VertexConsumer frameVc = buffer.getBuffer(RenderTypes.entityCutout(WHITE_TEX));
         emitQuad(poseStack, frameVc, gBotBl, gBotBr, gTopBr, gTopBl, frameArgb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, frameVc, gBotTl, gBotBl, gTopBl, gTopTl, frameArgb, 0f, 0f, 1f, 1f);
         emitQuad(poseStack, frameVc, gBotBr, gBotTr, gTopTr, gTopBr, frameArgb, 0f, 0f, 1f, 1f);
@@ -2204,7 +2202,7 @@ public final class HubRenderHelper {
 
     public static void drawTranslucentPanelPlate(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
@@ -2232,7 +2230,7 @@ public final class HubRenderHelper {
 
     public static void drawTexturedPanelPlate(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
@@ -2246,7 +2244,7 @@ public final class HubRenderHelper {
 
     public static void drawTexturedPanelPlateUV(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
@@ -2308,7 +2306,7 @@ public final class HubRenderHelper {
 
     public static void drawPanelPlate(
             PoseStack poseStack,
-            MultiBufferSource buffer,
+            SubmitBufferSource buffer,
             Vec3 refOrigin,
             PanelPlane plane,
             double px0, double py0, double px1, double py1,
@@ -2348,10 +2346,10 @@ public final class HubRenderHelper {
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
-        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(r, g, b, a).setUv(uMin, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(r, g, b, a).setUv(uMin, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(r, g, b, a).setUv(uMax, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(r, g, b, a).setUv(uMax, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(r, g, b, a).setUv(uMin, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(r, g, b, a).setUv(uMin, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(r, g, b, a).setUv(uMax, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(r, g, b, a).setUv(uMax, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
     }
 
     private static void emitQuadGradient(
@@ -2364,9 +2362,9 @@ public final class HubRenderHelper {
         Matrix4f mat = pose.pose();
         int ab = (colBot >>> 24) & 0xFF, rb = (colBot >>> 16) & 0xFF, gb = (colBot >>> 8) & 0xFF, bb = colBot & 0xFF;
         int at = (colTop >>> 24) & 0xFF, rt = (colTop >>> 16) & 0xFF, gt = (colTop >>> 8) & 0xFF, bt = colTop & 0xFF;
-        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(rt, gt, bt, at).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(rb, gb, bb, ab).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(rb, gb, bb, ab).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
-        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(rt, gt, bt, at).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(rt, gt, bt, at).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(rb, gb, bb, ab).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(rb, gb, bb, ab).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(rt, gt, bt, at).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(0x00F000F0).setNormal(pose, 0f, 1f, 0f);
     }
 }

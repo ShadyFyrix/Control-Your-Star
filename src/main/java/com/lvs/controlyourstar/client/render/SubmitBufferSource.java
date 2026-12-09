@@ -2,7 +2,6 @@ package com.lvs.controlyourstar.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 
@@ -15,7 +14,7 @@ import java.util.Map;
  * Lightweight adapter bridging {@link MultiBufferSource} custom geometry helpers onto
  * Minecraft 1.21.9+'s {@link SubmitNodeCollector#submitCustomGeometry}.
  */
-public final class SubmitBufferSource implements MultiBufferSource {
+public final class SubmitBufferSource {
     private static final class RecordedVertex {
         float x, y, z;
         int r = 255, g = 255, b = 255, a = 255;
@@ -83,6 +82,11 @@ public final class SubmitBufferSource implements MultiBufferSource {
         }
 
         @Override
+        public VertexConsumer setUv3(float u, float v) {
+            return this;
+        }
+
+        @Override
         public VertexConsumer setNormal(float nx, float ny, float nz) {
             if (current != null) {
                 current.nx = nx;
@@ -100,7 +104,6 @@ public final class SubmitBufferSource implements MultiBufferSource {
 
     private final Map<RenderType, RecordingConsumer> buffers = new LinkedHashMap<>();
 
-    @Override
     public VertexConsumer getBuffer(RenderType renderType) {
         return buffers.computeIfAbsent(renderType, k -> new RecordingConsumer());
     }

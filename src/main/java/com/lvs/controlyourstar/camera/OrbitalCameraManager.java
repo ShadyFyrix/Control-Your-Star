@@ -107,8 +107,8 @@ public final class OrbitalCameraManager {
 
         double[] clamped = clampToLevel(level, rawX, rawY, rawZ);
 
-        ChunkPos consoleChunk = new ChunkPos(consolePos);
-        ChunkPos bodyChunk = new ChunkPos(player.blockPosition());
+        ChunkPos consoleChunk = ChunkPos.containing(consolePos);
+        ChunkPos bodyChunk = ChunkPos.containing(player.blockPosition());
         ServerChunkCache cache = level.getChunkSource();
         cache.addTicketWithRadius(ModRegistry.SAT_ANCHOR_TICKET, consoleChunk, 2);
         if (!bodyChunk.equals(consoleChunk)) {

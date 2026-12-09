@@ -787,7 +787,7 @@ public final class TssBridge {
             }
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             try {
-                Class<?> handlerClass = Class.forName("cyou.rimuru.shootingstardemo.il11ill1iil");
+                Class<?> handlerClass = Class.forName("cyou.rimuru.shootingstardemo.il1il1lll1i");
                 castSkillHandle = lookup.findStatic(
                         handlerClass,
                         "liiillli1l",
@@ -804,15 +804,15 @@ public final class TssBridge {
                         )
                 );
 
-                Class<?> managerClass = Class.forName("cyou.rimuru.shootingstardemo.lii11i1li");
+                Class<?> managerClass = Class.forName("cyou.rimuru.shootingstardemo.l1iil1lii1i");
                 abortAllStrikesHandle = lookup.findStatic(
                         managerClass,
                         "liiillli1l",
                         MethodType.methodType(int.class)
                 );
 
-                skillEnumClass = Class.forName("cyou.rimuru.shootingstardemo.lllil1ili");
-                Class<?> strikeBaseClass = Class.forName("cyou.rimuru.shootingstardemo.i1llil1li");
+                skillEnumClass = Class.forName("cyou.rimuru.shootingstardemo.ll1li1lii");
+                Class<?> strikeBaseClass = Class.forName("cyou.rimuru.shootingstardemo.i111i1i11ll");
                 findActiveStrikeHandle = lookup.findStatic(
                         managerClass,
                         "liiillli1l",
@@ -820,7 +820,7 @@ public final class TssBridge {
                 );
 
                 try {
-                    Class<?> commandClass = Class.forName("cyou.rimuru.shootingstardemo.ll1i111l11");
+                    Class<?> commandClass = Class.forName("cyou.rimuru.shootingstardemo.ii1illi111");
                     stopAllTssHandle = lookup.findStatic(
                             commandClass,
                             "liiillli1l",

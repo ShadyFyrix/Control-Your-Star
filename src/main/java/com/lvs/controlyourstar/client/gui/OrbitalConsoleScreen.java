@@ -53,7 +53,7 @@ import cyou.rimuru.rimulib.skill.Skill;
 import cyou.rimuru.rimulib.skill.Tuning;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -68,12 +68,12 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -236,13 +236,11 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
     public OrbitalConsoleScreen(OrbitalConsoleMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
-        this.imageWidth = DRAWER_W;
-        this.imageHeight = DRAWER_H;
     }
 
     public static boolean isScreenOpen() {
         Minecraft mc = Minecraft.getInstance();
-        return mc != null && mc.screen instanceof OrbitalConsoleScreen;
+        return mc != null && mc.gui.screen() instanceof OrbitalConsoleScreen;
     }
 
     public static OrbitalConsoleScreen getActiveFor(BlockPos pos) {
@@ -254,7 +252,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             return null;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.screen != screen) {
+        if (mc == null || mc.gui.screen() != screen) {
             return null;
         }
         return pos.equals(screen.consolePos) ? screen : null;
@@ -286,7 +284,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             return null;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.level == null || mc.player == null || mc.screen != screen) {
+        if (mc == null || mc.level == null || mc.player == null || mc.gui.screen() != screen) {
             return null;
         }
         BlockPos pos = screen.consolePos;
@@ -494,7 +492,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // Intentional no-op: keep 3D world and holographic console desk completely clear and un-dimmed.
     }
 
@@ -1177,7 +1175,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (CutsceneDirector.active() || ClientLaunchCutscene.isActive()) {
             return;
         }
@@ -1185,8 +1183,6 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         this.lastMouseY = mouseY;
         this.leftPos = drawerX();
         this.topPos = drawerY();
-        this.imageWidth = DRAWER_W;
-        this.imageHeight = DRAWER_H;
 
         update3DHover(mouseX, mouseY);
 
@@ -1385,13 +1381,13 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 int pillW = textW + 18;
                 WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, py, pillW, 17,
                         WhiteSpaceHubPanels.CYBER_BG, 0.92f, hintRim, 0.88f, SaoUi.PILL);
-                graphics.drawString(font, hint, 17, py + 5, 0xFFF1F5F9, false);
+                graphics.text(font, hint, 17, py + 5, 0xFFF1F5F9, false);
             } else if (textW + 18 <= fullAvailW) {
                 int pillW = textW + 18;
                 int hy = py - 21;
                 WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, hy, pillW, 17,
                         WhiteSpaceHubPanels.CYBER_BG, 0.92f, hintRim, 0.88f, SaoUi.PILL);
-                graphics.drawString(font, hint, 17, hy + 5, 0xFFF1F5F9, false);
+                graphics.text(font, hint, 17, hy + 5, 0xFFF1F5F9, false);
             } else {
                 List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(hint), fullAvailW - 18);
                 int maxLineW = 0;
@@ -1404,7 +1400,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 WhiteSpaceHubPanels.drawRoundedPlate(graphics, 8, hy, pillW, pillH,
                         WhiteSpaceHubPanels.CYBER_BG, 0.92f, hintRim, 0.88f, SaoUi.C4);
                 for (int i = 0; i < lines.size(); i++) {
-                    graphics.drawString(font, lines.get(i), 17, hy + 5 + i * 11, 0xFFF1F5F9, false);
+                    graphics.text(font, lines.get(i), 17, hy + 5 + i * 11, 0xFFF1F5F9, false);
                 }
             }
         }
@@ -1433,8 +1429,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 WhiteSpaceHubPanels.CYBER_CARD, WhiteSpaceHubPanels.CYBER_CYAN, -1, 0xFFF1F5F9, exitHot);
 
         if (inventoryDrawerOpen) {
-            super.render(graphics, mouseX, mouseY, partialTick);
-            renderTooltip(graphics, mouseX, mouseY);
+            super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            extractTooltip(graphics, mouseX, mouseY);
         }
 
         if (modalMode != ModalMode.NONE) {
@@ -1444,7 +1440,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         }
     }
 
-    private void renderOmegaAuthBanner(GuiGraphics g) {
+    private void renderOmegaAuthBanner(GuiGraphicsExtractor g) {
         long now = System.currentTimeMillis();
         if (omegaAuth.tickExpire(now)) {
             return;
@@ -1498,8 +1494,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         UiApi.text(g, UiApi.Font.MONO, hintText, bx + bw * 0.5f, by + 41.5f, 0.5f, 0.58f, 0xFFC4B5FD);
     }
 
-    @Override
-    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+    protected void renderBg(GuiGraphicsExtractor graphics, float partialTick, int mouseX, int mouseY) {
         if (!inventoryDrawerOpen) {
             return;
         }
@@ -1524,23 +1519,23 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 int sx = dx + 7 + c * 18;
                 int sy = dy + 43 + r * 18;
                 graphics.fill(sx, sy, sx + 18, sy + 18, 0xCC0D1B2A);
-                graphics.renderOutline(sx, sy, 18, 18, 0x4438BDF8);
+                graphics.outline(sx, sy, 18, 18, 0x4438BDF8);
             }
         }
         for (int c = 0; c < 9; c++) {
             int sx = dx + 7 + c * 18;
             int sy = dy + 101;
             graphics.fill(sx, sy, sx + 18, sy + 18, 0xCC112234);
-            graphics.renderOutline(sx, sy, 18, 18, 0x6638BDF8);
+            graphics.outline(sx, sy, 18, 18, 0x6638BDF8);
         }
     }
 
     @Override
-    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         // Intentionally empty: no vanilla grey container title labels.
     }
 
-    private void drawFloatingPill(GuiGraphics g, String text, int centerX, int centerY, int rimRgb) {
+    private void drawFloatingPill(GuiGraphicsExtractor g, String text, int centerX, int centerY, int rimRgb) {
         int pw = Math.min(width - 24, Math.max(100, Math.round(UiApi.measure(g, UiApi.Font.LABEL, text, 0.78f)) + 24));
         int ph = 18;
         int x = centerX - pw / 2;
@@ -1550,7 +1545,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         UiApi.text(g, UiApi.Font.LABEL, text, centerX, y + 11.8f, 0.5f, 0.76f, 0xFFF8FAFC);
     }
 
-    private void renderInlineModal(GuiGraphics g) {
+    private void renderInlineModal(GuiGraphicsExtractor g) {
         int mw = Math.min(250, width - 24);
         int mh = 76;
         int mx = (width - mw) / 2;
@@ -2298,34 +2293,34 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     public boolean keyPressed(KeyEvent event) {
         int keyCode = event.key();
         if (modalMode != ModalMode.NONE) {
-            if (keyCode == GLFW.GLFW_KEY_V && modalMode == ModalMode.NONE) {
+            if (keyCode == InputConstants.KEY_V && modalMode == ModalMode.NONE) {
             cyclePovPreset();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == InputConstants.KEY_ESCAPE) {
                 modalMode = ModalMode.NONE;
                 playDeskSound(TssSounds.uiClick(), 0.45f, 0.85f);
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
                 commitModal();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !modalBuffer.isEmpty()) {
+            if (keyCode == InputConstants.KEY_BACKSPACE && !modalBuffer.isEmpty()) {
                 modalBuffer = modalBuffer.substring(0, modalBuffer.length() - 1);
                 return true;
             }
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_BACKSPACE && omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
+        if (keyCode == InputConstants.KEY_BACKSPACE && omegaAuth.isAwaitingCode(System.currentTimeMillis())) {
             handleOmegaKeyInput('\b');
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_V && modalMode == ModalMode.NONE) {
+        if (keyCode == InputConstants.KEY_V && modalMode == ModalMode.NONE) {
             cyclePovPreset();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == InputConstants.KEY_ESCAPE) {
             if (omegaAuth.stage() != OmegaAuthProtocol.STAGE_IDLE) {
                 omegaAuth.reset();
                 playDeskSound(TssSounds.uiClick(), 0.50f, 0.85f);
@@ -2695,8 +2690,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         if (docked.isEmpty()) {
             for (int i = 1; i < menu.slots.size(); i++) {
                 if (TssBridge.isStellarRemote(menu.getSlot(i).getItem())) {
-                    minecraft.gameMode.handleInventoryMouseClick(
-                            menu.containerId, i, 0, ClickType.QUICK_MOVE, minecraft.player);
+                    minecraft.gameMode.handleContainerInput(
+                            menu.containerId, i, 0, ContainerInput.QUICK_MOVE, minecraft.player);
                     playDeskSound(TssSounds.dockInsert(), 0.75f, 1.15f);
                     return;
                 }
@@ -2705,8 +2700,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.missing_remote"));
             playDeskSound(TssSounds.error(), 0.5f, 0.75f);
         } else if (removeIfPresent) {
-            minecraft.gameMode.handleInventoryMouseClick(
-                    menu.containerId, OrbitalConsoleMenu.REMOTE_SLOT, 0, ClickType.QUICK_MOVE, minecraft.player);
+            minecraft.gameMode.handleContainerInput(
+                    menu.containerId, OrbitalConsoleMenu.REMOTE_SLOT, 0, ContainerInput.QUICK_MOVE, minecraft.player);
             playDeskSound(TssSounds.dockEject(), 0.75f, 0.95f);
         } else {
             inventoryDrawerOpen = !inventoryDrawerOpen;

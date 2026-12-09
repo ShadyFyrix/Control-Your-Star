@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Pseudo
-@Mixin(targets = "cyou.rimuru.shootingstardemo.ll1i1i1iil1", remap = false)
+@Mixin(targets = "cyou.rimuru.shootingstardemo.lii11i1li", remap = false)
 public abstract class TssBroadcastMixin {
     @Inject(
             method = "liiillli1l(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/phys/Vec3;DLnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V",

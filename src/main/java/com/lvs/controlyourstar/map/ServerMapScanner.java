@@ -144,7 +144,7 @@ public final class ServerMapScanner {
             while (!job.pendingChunks.isEmpty() && totalLoadedThisTick < budget) {
                 ChunkPos cp = job.pendingChunks.pollFirst();
                 if (cp == null) break;
-                if (cache.getChunkNow(cp.x, cp.z) == null) {
+                if (cache.getChunkNow(cp.x(), cp.z()) == null) {
                     // Schedule non-blocking background chunk load instead of stalling Server thread
                     cache.addTicketWithRadius(ModRegistry.RECON_TICKET, cp, 1);
                     totalLoadedThisTick++;
@@ -196,8 +196,8 @@ public final class ServerMapScanner {
             }
         }
         candidates.sort(Comparator.comparingInt(c -> {
-            int dx = c.x - centerCx;
-            int dz = c.z - centerCz;
+            int dx = c.x() - centerCx;
+            int dz = c.z() - centerCz;
             return dx * dx + dz * dz;
         }));
         return new ArrayDeque<>(candidates);
@@ -450,11 +450,10 @@ public final class ServerMapScanner {
             return 0xFF000000 | (r << 16) | (g << 8) | b;
         }
 
-        Holder<Biome> biome = biomeSource.getNoiseBiome(
+        Holder<Biome> biome = biomeSource.createUncachedResolver(randomState).getNoiseBiome(
                 QuartPos.fromBlock(wx),
                 QuartPos.fromBlock(surfaceY),
-                QuartPos.fromBlock(wz),
-                randomState.sampler()
+                QuartPos.fromBlock(wz)
         );
 
         int baseRgb = 0x5B8C45; // Temperate grass default
@@ -502,7 +501,7 @@ public final class ServerMapScanner {
             int wx,
             int wz
     ) {
-        long key = ChunkPos.asLong(SectionPos.blockToSectionCoord(wx), SectionPos.blockToSectionCoord(wz));
+        long key = ChunkPos.pack(SectionPos.blockToSectionCoord(wx), SectionPos.blockToSectionCoord(wz));
         if (lookup.containsKey(key)) {
             return lookup.get(key);
         }

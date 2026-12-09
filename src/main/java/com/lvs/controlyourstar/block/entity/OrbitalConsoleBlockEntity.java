@@ -15,7 +15,7 @@ import cyou.rimuru.rimulib.api.SkillApi;
 import cyou.rimuru.rimulib.skill.Power;
 import cyou.rimuru.rimulib.skill.Skill;
 import cyou.rimuru.rimulib.skill.Tuning;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
+import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -44,7 +44,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedScreenHandlerFactory<BlockPos> {
+public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedMenuProvider<BlockPos> {
     public static final int MAX_WAYPOINTS = 32;
     public static final int MAX_LOGS = 10;
 
@@ -387,13 +387,13 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
         }
         String currentDim = level.dimension().identifier().toString();
         if (!wp.dimension().equals(currentDim)) {
-            player.displayClientMessage(Component.translatable("message.control_your_star.wrong_dimension", wp.dimension()), true);
+            player.sendOverlayMessage(Component.translatable("message.control_your_star.wrong_dimension", wp.dimension()));
             return false;
         }
         addWaypoint(wp);
         setTargetCoords(wp.x(), wp.y(), wp.z(), wp.autoY());
         TssSounds.playWorld(level, worldPosition, TssSounds.confirm(), SoundSource.BLOCKS, 0.85f, 1.0f);
-        player.displayClientMessage(Component.translatable("message.control_your_star.card_loaded", wp.name(), wp.x(), wp.y(), wp.z()), true);
+        player.sendOverlayMessage(Component.translatable("message.control_your_star.card_loaded", wp.name(), wp.x(), wp.y(), wp.z()));
         return true;
     }
 

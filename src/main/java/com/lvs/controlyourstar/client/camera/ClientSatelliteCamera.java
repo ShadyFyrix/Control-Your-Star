@@ -177,10 +177,10 @@ public final class ClientSatelliteCamera {
         consolePos = pos;
         CinematicCompat.dropActiveScene();
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> && mc.player != null) {
+        if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> && mc.player != null) {
             mc.player.closeContainer();
-        } else if (mc.screen != null) {
-            mc.setScreen(null);
+        } else if (mc.gui.screen() != null) {
+            mc.gui.setScreen(null);
         }
         ModNetwork.sendToServer(C2SSatelliteCameraPacket.enter(pos, targetX, targetY, targetZ, autoY));
     }
@@ -216,8 +216,8 @@ public final class ClientSatelliteCamera {
             if (Math.abs(zoom - pkt.zoom()) > 0.01f) {
                 pushMovePacketImmediate();
             }
-            if (!(mc.screen instanceof SatelliteCameraScreen)) {
-                mc.setScreen(new SatelliteCameraScreen(consolePos));
+            if (!(mc.gui.screen() instanceof SatelliteCameraScreen)) {
+                mc.gui.setScreen(new SatelliteCameraScreen(consolePos));
             }
         } else {
             // Smoothly accept server entity tracking position when locked
@@ -241,8 +241,8 @@ public final class ClientSatelliteCamera {
             exitGraceTicks = 40;
         }
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof SatelliteCameraScreen) {
-            mc.setScreen(null);
+        if (mc.gui.screen() instanceof SatelliteCameraScreen) {
+            mc.gui.setScreen(null);
         }
         reopenConsoleOnExit = false;
 
@@ -279,13 +279,13 @@ public final class ClientSatelliteCamera {
             if (exitGraceTicks > 0) {
                 exitGraceTicks--;
                 if (mc.player != null && mc.level != null
-                        && mc.level.hasChunk(mc.player.chunkPosition().x, mc.player.chunkPosition().z)) {
+                        && mc.level.hasChunk(mc.player.chunkPosition().x(), mc.player.chunkPosition().z())) {
                     exitGraceTicks = 0;
                 }
             }
             if (pendingReopenConsolePos != null) {
                 pendingReopenTicks--;
-                if (ClientLaunchCutscene.isActive() || mc.level == null || mc.player == null || mc.screen != null || pendingReopenTicks <= 0) {
+                if (ClientLaunchCutscene.isActive() || mc.level == null || mc.player == null || mc.gui.screen() != null || pendingReopenTicks <= 0) {
                     pendingReopenConsolePos = null;
                     pendingReopenTicks = 0;
                 } else if (mc.player.distanceToSqr(
@@ -304,7 +304,7 @@ public final class ClientSatelliteCamera {
             }
             return;
         }
-        if (mc.level == null || mc.player == null || !(mc.screen instanceof SatelliteCameraScreen)) {
+        if (mc.level == null || mc.player == null || !(mc.gui.screen() instanceof SatelliteCameraScreen)) {
             if (mc.player != null && mc.level != null) {
                 ModNetwork.sendToServer(C2SSatelliteCameraPacket.exit(consolePos));
             }
@@ -430,9 +430,9 @@ public final class ClientSatelliteCamera {
             return;
         }
         Vec3 cPos = camera.position();
-        renderCamX = cPos.x;
+        renderCamX = cPos.x();
         renderCamY = cPos.y;
-        renderCamZ = cPos.z;
+        renderCamZ = cPos.z();
         VIEW_PROJ_MATRIX.set(projection).mul(modelView);
         VIEW_PROJ_MATRIX.invert(INV_VIEW_PROJ_MATRIX);
         hasProjectionMatrix = true;
@@ -456,7 +456,7 @@ public final class ClientSatelliteCamera {
             return camX;
         }
         if (ClientLaunchCutscene.isActive()) {
-            return Minecraft.getInstance().gameRenderer.getMainCamera().position().x;
+            return Minecraft.getInstance().gameRenderer.mainCamera().position().x;
         }
         return player.getX();
     }
@@ -466,7 +466,7 @@ public final class ClientSatelliteCamera {
             return 64.0;
         }
         if (ClientLaunchCutscene.isActive()) {
-            return Minecraft.getInstance().gameRenderer.getMainCamera().position().y;
+            return Minecraft.getInstance().gameRenderer.mainCamera().position().y;
         }
         return player.getY();
     }
@@ -476,7 +476,7 @@ public final class ClientSatelliteCamera {
             return camZ;
         }
         if (ClientLaunchCutscene.isActive()) {
-            return Minecraft.getInstance().gameRenderer.getMainCamera().position().z;
+            return Minecraft.getInstance().gameRenderer.mainCamera().position().z;
         }
         return player.getZ();
     }
@@ -488,7 +488,7 @@ public final class ClientSatelliteCamera {
         if (active || ClientLaunchCutscene.shouldFreezeLocalPlayer(player)) {
             return true;
         }
-        return exitGraceTicks > 0 && !player.level().hasChunk(player.chunkPosition().x, player.chunkPosition().z);
+        return exitGraceTicks > 0 && !player.level().hasChunk(player.chunkPosition().x(), player.chunkPosition().z());
     }
 
     /**
