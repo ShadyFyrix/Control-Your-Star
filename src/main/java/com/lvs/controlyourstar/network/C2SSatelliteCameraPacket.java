@@ -3,6 +3,10 @@ package com.lvs.controlyourstar.network;
 import com.lvs.controlyourstar.camera.OrbitalCameraManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.level.ServerPlayer;
 
 
@@ -15,7 +19,16 @@ public record C2SSatelliteCameraPacket(
         boolean autoY,
         int lockedEntityId,
         float zoom
-) {
+)  implements CustomPacketPayload {
+    public static final Type<C2SSatelliteCameraPacket> TYPE = ModNetwork.type("c2s_satellite_camera");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SSatelliteCameraPacket> STREAM_CODEC =
+            ModNetwork.codec(C2SSatelliteCameraPacket::encode, C2SSatelliteCameraPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public enum Action {
         ENTER,
         MOVE,
@@ -58,8 +71,7 @@ public record C2SSatelliteCameraPacket(
         );
     }
 
-    public static void handle(C2SSatelliteCameraPacket msg, ServerPlayer sender) {
-        ServerPlayer player = sender;
+    public static void handleServer(C2SSatelliteCameraPacket msg, ServerPlayer player) {
             if (player == null) {
                 return;
             }

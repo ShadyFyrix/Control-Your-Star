@@ -6,7 +6,8 @@ import com.lvs.controlyourstar.network.S2CLive3DPacket;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import org.joml.Matrix4fStack;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
@@ -55,9 +56,9 @@ public final class Console3DFeedRenderer {
     public static final int FBO_W = 656;
     public static final int FBO_H = 436;
     public static final ResourceLocation TEXTURE_ID =
-            new ResourceLocation(ControlYourStar.MOD_ID, "live_3d_feed");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "live_3d_feed");
     private static final ResourceLocation WHITE_TEX =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/misc/white.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/misc/white.png");
 
     private record Voxel(int dx, int dy, int dz, BlockState state) {
     }
@@ -75,7 +76,7 @@ public final class Console3DFeedRenderer {
     }
 
     private static final long LOCAL_REFRESH_INTERVAL_MS = 250L;
-    private static final BufferBuilder SHARED_BUFFER = new BufferBuilder(262144);
+    private static final ByteBufferBuilder SHARED_BUFFER = new ByteBufferBuilder(262144);
     private static final MultiBufferSource.BufferSource IMMEDIATE_SOURCE = MultiBufferSource.immediate(SHARED_BUFFER);
     private static final Set<Block> LOGGED_RENDER_FAILURES = new HashSet<>();
 
@@ -358,8 +359,8 @@ public final class Console3DFeedRenderer {
         float prevFogStart = RenderSystem.getShaderFogStart();
         float prevFogEnd = RenderSystem.getShaderFogEnd();
         RenderSystem.backupProjectionMatrix();
-        PoseStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.pushPose();
+        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+        mvStack.pushMatrix();
 
         try {
             fbo.bindWrite(true);
@@ -397,8 +398,8 @@ public final class Console3DFeedRenderer {
             hasMatrix = true;
 
             RenderSystem.setProjectionMatrix(proj, VertexSorting.DISTANCE_TO_ORIGIN);
-            mvStack.setIdentity();
-            mvStack.mulPoseMatrix(view);
+            mvStack.identity();
+            mvStack.mul(view);
             RenderSystem.applyModelViewMatrix();
 
             mc.gameRenderer.lightTexture().turnOnLightLayer();
@@ -473,7 +474,7 @@ public final class Console3DFeedRenderer {
         } finally {
             mc.gameRenderer.lightTexture().turnOffLightLayer();
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            mvStack.popPose();
+            mvStack.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
             RenderSystem.setShaderFogStart(prevFogStart);
@@ -662,21 +663,19 @@ public final class Console3DFeedRenderer {
     private static void emitTopQuad(PoseStack poseStack, VertexConsumer vc, float x, float y, float z, int argb) {
         PoseStack.Pose pose = poseStack.last();
         Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
         int a = (argb >>> 24) & 0xFF;
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
-        vc.vertex(m, x, y, z + 1f).color(r, g, b, a).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, x + 1f, y, z + 1f).color(r, g, b, a).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, x + 1f, y, z).color(r, g, b, a).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, x, y, z).color(r, g, b, a).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
+        vc.addVertex(m, x, y, z + 1f).setColor(r, g, b, a).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, x + 1f, y, z + 1f).setColor(r, g, b, a).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, x + 1f, y, z).setColor(r, g, b, a).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, x, y, z).setColor(r, g, b, a).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 
     private static void emitMarkerColumn(PoseStack poseStack, VertexConsumer vc, float cx, float y0, float cz, int argb) {
         PoseStack.Pose pose = poseStack.last();
         Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
@@ -684,20 +683,20 @@ public final class Console3DFeedRenderer {
         float y1 = y0 + 2.6f;
 
         // Vertical glowing core + top cap diamond
-        vc.vertex(m, cx - w, y0, cz).color(r, g, b, 235).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
-        vc.vertex(m, cx + w, y0, cz).color(r, g, b, 235).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
-        vc.vertex(m, cx + w, y1, cz).color(r, g, b, 235).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
-        vc.vertex(m, cx - w, y1, cz).color(r, g, b, 235).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 0f, 1f).endVertex();
+        vc.addVertex(m, cx - w, y0, cz).setColor(r, g, b, 235).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
+        vc.addVertex(m, cx + w, y0, cz).setColor(r, g, b, 235).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
+        vc.addVertex(m, cx + w, y1, cz).setColor(r, g, b, 235).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
+        vc.addVertex(m, cx - w, y1, cz).setColor(r, g, b, 235).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 0f, 1f);
 
-        vc.vertex(m, cx, y0, cz - w).color(r, g, b, 235).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
-        vc.vertex(m, cx, y0, cz + w).color(r, g, b, 235).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
-        vc.vertex(m, cx, y1, cz + w).color(r, g, b, 235).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
-        vc.vertex(m, cx, y1, cz - w).color(r, g, b, 235).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 1f, 0f, 0f).endVertex();
+        vc.addVertex(m, cx, y0, cz - w).setColor(r, g, b, 235).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
+        vc.addVertex(m, cx, y0, cz + w).setColor(r, g, b, 235).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
+        vc.addVertex(m, cx, y1, cz + w).setColor(r, g, b, 235).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
+        vc.addVertex(m, cx, y1, cz - w).setColor(r, g, b, 235).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 1f, 0f, 0f);
 
         float cap = 0.55f;
-        vc.vertex(m, cx - cap, y1, cz + cap).color(r, g, b, 245).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, cx + cap, y1, cz + cap).color(r, g, b, 245).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, cx + cap, y1, cz - cap).color(r, g, b, 245).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
-        vc.vertex(m, cx - cap, y1, cz - cap).color(r, g, b, 245).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0f, 1f, 0f).endVertex();
+        vc.addVertex(m, cx - cap, y1, cz + cap).setColor(r, g, b, 245).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, cx + cap, y1, cz + cap).setColor(r, g, b, 245).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, cx + cap, y1, cz - cap).setColor(r, g, b, 245).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(m, cx - cap, y1, cz - cap).setColor(r, g, b, 245).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 }

@@ -4,6 +4,10 @@ import com.lvs.controlyourstar.ControlYourStar;
 import com.lvs.controlyourstar.bridge.TssBridge;
 import com.lvs.controlyourstar.config.ModConfig;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -14,7 +18,16 @@ public record C2SUpdateLaunchPolicyPacket(
         boolean blockWhileStrikeActive,
         boolean applyInCreative,
         boolean clearCooldowns
-) {
+)  implements CustomPacketPayload {
+    public static final Type<C2SUpdateLaunchPolicyPacket> TYPE = ModNetwork.type("c2s_update_launch_policy");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SUpdateLaunchPolicyPacket> STREAM_CODEC =
+            ModNetwork.codec(C2SUpdateLaunchPolicyPacket::encode, C2SUpdateLaunchPolicyPacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public static void encode(C2SUpdateLaunchPolicyPacket msg, FriendlyByteBuf buf) {
         buf.writeVarInt(msg.cooldownSeconds);
         buf.writeBoolean(msg.perSkillScope);
@@ -33,12 +46,11 @@ public record C2SUpdateLaunchPolicyPacket(
         );
     }
 
-    public static void handle(C2SUpdateLaunchPolicyPacket msg, ServerPlayer sender) {
-        ServerPlayer player = sender;
+    public static void handleServer(C2SUpdateLaunchPolicyPacket msg, ServerPlayer player) {
             if (player == null) {
                 return;
             }
-            MinecraftServer server = player.getServer();
+            MinecraftServer server = player.level().getServer();
             boolean allowed = player.hasPermissions(2)
                     || (server != null && server.isSingleplayerOwner(player.getGameProfile()));
             if (!allowed) {
@@ -68,7 +80,7 @@ public record C2SUpdateLaunchPolicyPacket(
             }
 
             ControlYourStar.LOGGER.info("Launch policy updated by {}: cooldown={}s, scope={}, blockWhileActive={}, applyInCreative={}",
-                    player.getGameProfile().getName(),
+                    player.getScoreboardName(),
                     secs,
                     msg.perSkillScope ? "PER_SKILL" : "GLOBAL",
                     msg.blockWhileStrikeActive,

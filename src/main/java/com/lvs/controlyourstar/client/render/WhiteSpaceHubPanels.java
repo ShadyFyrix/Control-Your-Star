@@ -14,6 +14,8 @@ import com.lvs.controlyourstar.network.S2CMapTilePacket;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import org.joml.Matrix4fStack;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -55,9 +57,9 @@ import java.util.Set;
  * and exposes shared cyber-holographic widget helpers for {@link com.lvs.controlyourstar.client.gui.SatelliteCameraScreen}.
  */
 public final class WhiteSpaceHubPanels {
-    public static final ResourceLocation LEFT_TEX = new ResourceLocation(ControlYourStar.MOD_ID, "hub_left_panel");
-    public static final ResourceLocation CENTER_TEX = new ResourceLocation(ControlYourStar.MOD_ID, "hub_center_panel");
-    public static final ResourceLocation RIGHT_TEX = new ResourceLocation(ControlYourStar.MOD_ID, "hub_right_panel");
+    public static final ResourceLocation LEFT_TEX = ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "hub_left_panel");
+    public static final ResourceLocation CENTER_TEX = ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "hub_center_panel");
+    public static final ResourceLocation RIGHT_TEX = ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "hub_right_panel");
 
     public static final int CYBER_BG = 0x091624;
     public static final int CYBER_CARD = 0x0E2034;
@@ -133,7 +135,7 @@ public final class WhiteSpaceHubPanels {
     ) {
     }
 
-    private static final BufferBuilder PANEL_BUFFER = new BufferBuilder(65536);
+    private static final ByteBufferBuilder PANEL_BUFFER = new ByteBufferBuilder(65536);
     private static final MultiBufferSource.BufferSource PANEL_BUFFER_SOURCE =
             MultiBufferSource.immediate(PANEL_BUFFER);
 
@@ -303,10 +305,10 @@ public final class WhiteSpaceHubPanels {
         }
 
         RenderSystem.backupProjectionMatrix();
-        PoseStack mvStack = RenderSystem.getModelViewStack();
-        mvStack.pushPose();
+        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+        mvStack.pushMatrix();
         try {
-            mvStack.setIdentity();
+            mvStack.identity();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.disableDepthTest();
             RenderSystem.enableBlend();
@@ -329,7 +331,7 @@ public final class WhiteSpaceHubPanels {
             ready = true;
         } finally {
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            mvStack.popPose();
+            mvStack.popMatrix();
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
             mc.getMainRenderTarget().bindWrite(true);
@@ -1612,13 +1614,12 @@ public final class WhiteSpaceHubPanels {
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
         RenderSystem.setShaderTexture(0, tex);
         RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        BufferBuilder bb = Tesselator.getInstance().getBuilder();
-        bb.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        bb.vertex(x0, y1, 0f).uv(u0, vBot).endVertex();
-        bb.vertex(x1, y1, 0f).uv(u1, vBot).endVertex();
-        bb.vertex(x1, y0, 0f).uv(u1, vTop).endVertex();
-        bb.vertex(x0, y0, 0f).uv(u0, vTop).endVertex();
-        BufferUploader.drawWithShader(bb.end());
+        BufferBuilder bb = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        bb.addVertex(x0, y1, 0f).setUv(u0, vBot);
+        bb.addVertex(x1, y1, 0f).setUv(u1, vBot);
+        bb.addVertex(x1, y0, 0f).setUv(u1, vTop);
+        bb.addVertex(x0, y0, 0f).setUv(u0, vTop);
+        BufferUploader.drawWithShader(bb.buildOrThrow());
     }
 
     private static void ensureFbos(Minecraft mc) {

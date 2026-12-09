@@ -67,7 +67,7 @@ public final class LaunchCutsceneManager {
     }
 
     private static final ResourceLocation SOUND_TSS_PRESS =
-            new ResourceLocation(TssBridge.TSS_NAMESPACE, "star_press");
+            ResourceLocation.fromNamespaceAndPath(TssBridge.TSS_NAMESPACE, "star_press");
 
     private static final TicketType<ChunkPos> LAUNCH_ANCHOR_TICKET =
             TicketType.create("cys_launch_anchor", Comparator.comparingLong(ChunkPos::toLong));

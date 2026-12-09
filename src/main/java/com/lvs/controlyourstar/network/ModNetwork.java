@@ -2,111 +2,110 @@ package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.ControlYourStar;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 public final class ModNetwork {
-    private record C2SEntry<T>(ResourceLocation id, BiConsumer<T, FriendlyByteBuf> encoder,
-                               Function<FriendlyByteBuf, T> decoder, BiConsumer<T, ServerPlayer> handler) {}
-    private record S2CEntry<T>(ResourceLocation id, BiConsumer<T, FriendlyByteBuf> encoder,
-                               Function<FriendlyByteBuf, T> decoder, Consumer<T> handler) {}
+    private static boolean commonRegistered = false;
+    private static boolean clientRegistered = false;
 
-    private static final Map<Class<?>, C2SEntry<?>> C2S = new HashMap<>();
-    private static final Map<Class<?>, S2CEntry<?>> S2C = new HashMap<>();
-    private static boolean initialized = false;
-
-    private ModNetwork() {}
-
-    private static ResourceLocation id(String name) {
-        return new ResourceLocation(ControlYourStar.MOD_ID, name);
+    private ModNetwork() {
     }
 
-    private static <T> void addC2S(String name, Class<T> cls, BiConsumer<T, FriendlyByteBuf> enc,
-                                   Function<FriendlyByteBuf, T> dec, BiConsumer<T, ServerPlayer> handler) {
-        C2S.put(cls, new C2SEntry<>(id(name), enc, dec, handler));
+    public static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> type(String path) {
+        return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, path));
     }
 
-    private static <T> void addS2C(String name, Class<T> cls, BiConsumer<T, FriendlyByteBuf> enc,
-                                   Function<FriendlyByteBuf, T> dec, Consumer<T> handler) {
-        S2C.put(cls, new S2CEntry<>(id(name), enc, dec, handler));
+    public static <T extends CustomPacketPayload> StreamCodec<RegistryFriendlyByteBuf, T> codec(
+            BiConsumer<T, FriendlyByteBuf> encoder,
+            Function<FriendlyByteBuf, T> decoder
+    ) {
+        return StreamCodec.of((buf, msg) -> encoder.accept(msg, buf), decoder::apply);
     }
 
-    private static void initTables() {
-        if (initialized) return;
-        initialized = true;
-        addC2S("c2s_req_sync", C2SRequestConsoleSyncPacket.class, C2SRequestConsoleSyncPacket::encode, C2SRequestConsoleSyncPacket::decode, C2SRequestConsoleSyncPacket::handle);
-        addS2C("s2c_sync", S2CConsoleSyncPacket.class, S2CConsoleSyncPacket::encode, S2CConsoleSyncPacket::decode, S2CConsoleSyncPacket::handle);
-        addC2S("c2s_map_tile", C2SRequestMapTilePacket.class, C2SRequestMapTilePacket::encode, C2SRequestMapTilePacket::decode, C2SRequestMapTilePacket::handle);
-        addS2C("s2c_map_tile", S2CMapTilePacket.class, S2CMapTilePacket::encode, S2CMapTilePacket::decode, S2CMapTilePacket::handle);
-        addC2S("c2s_update_state", C2SUpdateConsoleStatePacket.class, C2SUpdateConsoleStatePacket::encode, C2SUpdateConsoleStatePacket::decode, C2SUpdateConsoleStatePacket::handle);
-        addC2S("c2s_waypoint", C2SManageWaypointPacket.class, C2SManageWaypointPacket::encode, C2SManageWaypointPacket::decode, C2SManageWaypointPacket::handle);
-        addC2S("c2s_fire_strike", C2SFireStrikePacket.class, C2SFireStrikePacket::encode, C2SFireStrikePacket::decode, C2SFireStrikePacket::handle);
-        addC2S("c2s_abort_strikes", C2SAbortStrikesPacket.class, C2SAbortStrikesPacket::encode, C2SAbortStrikesPacket::decode, C2SAbortStrikesPacket::handle);
-        addS2C("s2c_feedback", S2CConsoleFeedbackPacket.class, S2CConsoleFeedbackPacket::encode, S2CConsoleFeedbackPacket::decode, S2CConsoleFeedbackPacket::handle);
-        addC2S("c2s_sat_cam", C2SSatelliteCameraPacket.class, C2SSatelliteCameraPacket::encode, C2SSatelliteCameraPacket::decode, C2SSatelliteCameraPacket::handle);
-        addS2C("s2c_sat_cam", S2CSatelliteCameraPacket.class, S2CSatelliteCameraPacket::encode, S2CSatelliteCameraPacket::decode, S2CSatelliteCameraPacket::handle);
-        addC2S("c2s_launch_cutscene", C2SLaunchCutscenePacket.class, C2SLaunchCutscenePacket::encode, C2SLaunchCutscenePacket::decode, C2SLaunchCutscenePacket::handle);
-        addS2C("s2c_launch_cutscene", S2CLaunchCutscenePacket.class, S2CLaunchCutscenePacket::encode, S2CLaunchCutscenePacket::decode, S2CLaunchCutscenePacket::handle);
-        addC2S("c2s_live3d", C2SRequestLive3DPacket.class, C2SRequestLive3DPacket::encode, C2SRequestLive3DPacket::decode, C2SRequestLive3DPacket::handle);
-        addS2C("s2c_live3d", S2CLive3DPacket.class, S2CLive3DPacket::encode, S2CLive3DPacket::decode, S2CLive3DPacket::handle);
-        addC2S("c2s_open_console", C2SOpenConsolePacket.class, C2SOpenConsolePacket::encode, C2SOpenConsolePacket::decode, C2SOpenConsolePacket::handle);
-        addC2S("c2s_clear_cd", C2SClearCooldownsPacket.class, C2SClearCooldownsPacket::encode, C2SClearCooldownsPacket::decode, C2SClearCooldownsPacket::handle);
-        addS2C("s2c_launch_policy", S2CLaunchPolicyPacket.class, S2CLaunchPolicyPacket::encode, S2CLaunchPolicyPacket::decode, S2CLaunchPolicyPacket::handle);
-        addC2S("c2s_update_policy", C2SUpdateLaunchPolicyPacket.class, C2SUpdateLaunchPolicyPacket::encode, C2SUpdateLaunchPolicyPacket::decode, C2SUpdateLaunchPolicyPacket::handle);
-    }
-
-    @SuppressWarnings("unchecked")
     public static void registerCommon() {
-        initTables();
-        for (C2SEntry<?> raw : C2S.values()) {
-            C2SEntry<Object> e = (C2SEntry<Object>) raw;
-            ServerPlayNetworking.registerGlobalReceiver(e.id(), (server, player, handler, buf, responseSender) -> {
-                Object msg = e.decoder().apply(buf);
-                server.execute(() -> e.handler().accept(msg, player));
-            });
+        if (commonRegistered) {
+            return;
         }
+        commonRegistered = true;
+
+        // C2S payload types + server handlers
+        registerC2S(C2SRequestConsoleSyncPacket.TYPE, C2SRequestConsoleSyncPacket.STREAM_CODEC, C2SRequestConsoleSyncPacket::handleServer);
+        registerC2S(C2SRequestMapTilePacket.TYPE, C2SRequestMapTilePacket.STREAM_CODEC, C2SRequestMapTilePacket::handleServer);
+        registerC2S(C2SUpdateConsoleStatePacket.TYPE, C2SUpdateConsoleStatePacket.STREAM_CODEC, C2SUpdateConsoleStatePacket::handleServer);
+        registerC2S(C2SManageWaypointPacket.TYPE, C2SManageWaypointPacket.STREAM_CODEC, C2SManageWaypointPacket::handleServer);
+        registerC2S(C2SFireStrikePacket.TYPE, C2SFireStrikePacket.STREAM_CODEC, C2SFireStrikePacket::handleServer);
+        registerC2S(C2SAbortStrikesPacket.TYPE, C2SAbortStrikesPacket.STREAM_CODEC, C2SAbortStrikesPacket::handleServer);
+        registerC2S(C2SSatelliteCameraPacket.TYPE, C2SSatelliteCameraPacket.STREAM_CODEC, C2SSatelliteCameraPacket::handleServer);
+        registerC2S(C2SLaunchCutscenePacket.TYPE, C2SLaunchCutscenePacket.STREAM_CODEC, C2SLaunchCutscenePacket::handleServer);
+        registerC2S(C2SRequestLive3DPacket.TYPE, C2SRequestLive3DPacket.STREAM_CODEC, C2SRequestLive3DPacket::handleServer);
+        registerC2S(C2SOpenConsolePacket.TYPE, C2SOpenConsolePacket.STREAM_CODEC, C2SOpenConsolePacket::handleServer);
+        registerC2S(C2SClearCooldownsPacket.TYPE, C2SClearCooldownsPacket.STREAM_CODEC, C2SClearCooldownsPacket::handleServer);
+        registerC2S(C2SUpdateLaunchPolicyPacket.TYPE, C2SUpdateLaunchPolicyPacket.STREAM_CODEC, C2SUpdateLaunchPolicyPacket::handleServer);
+
+        // S2C payload types
+        PayloadTypeRegistry.playS2C().register(S2CConsoleSyncPacket.TYPE, S2CConsoleSyncPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CMapTilePacket.TYPE, S2CMapTilePacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CConsoleFeedbackPacket.TYPE, S2CConsoleFeedbackPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CSatelliteCameraPacket.TYPE, S2CSatelliteCameraPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CLaunchCutscenePacket.TYPE, S2CLaunchCutscenePacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CLive3DPacket.TYPE, S2CLive3DPacket.STREAM_CODEC);
+        PayloadTypeRegistry.playS2C().register(S2CLaunchPolicyPacket.TYPE, S2CLaunchPolicyPacket.STREAM_CODEC);
+
         S2CWardAlertPacket.registerServer();
     }
 
-    @SuppressWarnings("unchecked")
     public static void registerClient() {
-        initTables();
-        for (S2CEntry<?> raw : S2C.values()) {
-            S2CEntry<Object> e = (S2CEntry<Object>) raw;
-            ClientPlayNetworking.registerGlobalReceiver(e.id(), (client, handler, buf, responseSender) -> {
-                Object msg = e.decoder().apply(buf);
-                client.execute(() -> e.handler().accept(msg));
-            });
+        if (clientRegistered) {
+            return;
         }
+        clientRegistered = true;
+
+        registerS2C(S2CConsoleSyncPacket.TYPE, S2CConsoleSyncPacket::handleClient);
+        registerS2C(S2CMapTilePacket.TYPE, S2CMapTilePacket::handleClient);
+        registerS2C(S2CConsoleFeedbackPacket.TYPE, S2CConsoleFeedbackPacket::handleClient);
+        registerS2C(S2CSatelliteCameraPacket.TYPE, S2CSatelliteCameraPacket::handleClient);
+        registerS2C(S2CLaunchCutscenePacket.TYPE, S2CLaunchCutscenePacket::handleClient);
+        registerS2C(S2CLive3DPacket.TYPE, S2CLive3DPacket::handleClient);
+        registerS2C(S2CLaunchPolicyPacket.TYPE, S2CLaunchPolicyPacket::handleClient);
     }
 
-    @SuppressWarnings("unchecked")
-    public static void sendToServer(Object packet) {
-        initTables();
-        C2SEntry<Object> e = (C2SEntry<Object>) C2S.get(packet.getClass());
-        if (e == null) return;
-        FriendlyByteBuf buf = PacketByteBufs.create();
-        e.encoder().accept(packet, buf);
-        ClientPlayNetworking.send(e.id(), buf);
+    private static <T extends CustomPacketPayload> void registerC2S(
+            CustomPacketPayload.Type<T> type,
+            StreamCodec<RegistryFriendlyByteBuf, T> codec,
+            BiConsumer<T, ServerPlayer> handler
+    ) {
+        PayloadTypeRegistry.playC2S().register(type, codec);
+        ServerPlayNetworking.registerGlobalReceiver(type, (payload, context) -> {
+            ServerPlayer player = context.player();
+            context.server().execute(() -> handler.accept(payload, player));
+        });
     }
 
-    @SuppressWarnings("unchecked")
-    public static void sendToPlayer(ServerPlayer player, Object packet) {
-        initTables();
-        if (player == null) return;
-        S2CEntry<Object> e = (S2CEntry<Object>) S2C.get(packet.getClass());
-        if (e == null) return;
-        FriendlyByteBuf buf = PacketByteBufs.create();
-        e.encoder().accept(packet, buf);
-        ServerPlayNetworking.send(player, e.id(), buf);
+    private static <T extends CustomPacketPayload> void registerS2C(
+            CustomPacketPayload.Type<T> type,
+            java.util.function.Consumer<T> handler
+    ) {
+        ClientPlayNetworking.registerGlobalReceiver(type, (payload, context) ->
+                context.client().execute(() -> handler.accept(payload)));
+    }
+
+    public static void sendToServer(CustomPacketPayload packet) {
+        ClientPlayNetworking.send(packet);
+    }
+
+    public static void sendToPlayer(ServerPlayer player, CustomPacketPayload packet) {
+        if (player != null) {
+            ServerPlayNetworking.send(player, packet);
+        }
     }
 }

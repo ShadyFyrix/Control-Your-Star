@@ -8,6 +8,7 @@ import com.lvs.controlyourstar.menu.OrbitalConsoleMenu;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -45,7 +46,7 @@ public final class ModRegistry {
     public static void register() {
         Block block = Registry.register(
                 BuiltInRegistries.BLOCK,
-                new ResourceLocation(ControlYourStar.MOD_ID, "orbital_console"),
+                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
                 new OrbitalConsoleBlock(BlockBehaviour.Properties.of()
                         .mapColor(MapColor.METAL)
                         .strength(4.5f, 12.0f)
@@ -58,35 +59,35 @@ public final class ModRegistry {
 
         Item blockItem = Registry.register(
                 BuiltInRegistries.ITEM,
-                new ResourceLocation(ControlYourStar.MOD_ID, "orbital_console"),
+                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
                 new BlockItem(block, new Item.Properties())
         );
         ORBITAL_CONSOLE_ITEM.set(blockItem);
 
         Item cardItem = Registry.register(
                 BuiltInRegistries.ITEM,
-                new ResourceLocation(ControlYourStar.MOD_ID, "coordinate_card"),
+                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "coordinate_card"),
                 new CoordinateCardItem(new Item.Properties().stacksTo(16))
         );
         COORDINATE_CARD_ITEM.set(cardItem);
 
         BlockEntityType<OrbitalConsoleBlockEntity> beType = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                new ResourceLocation(ControlYourStar.MOD_ID, "orbital_console"),
+                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
                 FabricBlockEntityTypeBuilder.create(OrbitalConsoleBlockEntity::new, block).build()
         );
         ORBITAL_CONSOLE_BE.set(beType);
 
         MenuType<OrbitalConsoleMenu> menuType = Registry.register(
                 BuiltInRegistries.MENU,
-                new ResourceLocation(ControlYourStar.MOD_ID, "orbital_console"),
-                new ExtendedScreenHandlerType<>(OrbitalConsoleMenu::fromNetwork)
+                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console"),
+                new ExtendedScreenHandlerType<>(OrbitalConsoleMenu::fromNetwork, BlockPos.STREAM_CODEC)
         );
         ORBITAL_CONSOLE_MENU.set(menuType);
 
         CreativeModeTab tab = Registry.register(
                 BuiltInRegistries.CREATIVE_MODE_TAB,
-                new ResourceLocation(ControlYourStar.MOD_ID, "main"),
+                ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "main"),
                 FabricItemGroup.builder()
                         .title(Component.translatable("itemGroup.control_your_star"))
                         .icon(() -> new ItemStack(blockItem))

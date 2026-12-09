@@ -38,8 +38,8 @@ public class OrbitalConsoleMenu extends AbstractContainerMenu {
                 blockEntity != null ? blockEntity.getRemoteInventory() : new SimpleContainer(1));
     }
 
-    public static OrbitalConsoleMenu fromNetwork(int containerId, Inventory playerInv, FriendlyByteBuf extraData) {
-        BlockPos pos = extraData != null ? extraData.readBlockPos() : BlockPos.ZERO;
+    public static OrbitalConsoleMenu fromNetwork(int containerId, Inventory playerInv, BlockPos extraPos) {
+        BlockPos pos = extraPos != null ? extraPos : BlockPos.ZERO;
         if (playerInv != null && playerInv.player != null && playerInv.player.level() != null
                 && playerInv.player.level().getBlockEntity(pos) instanceof OrbitalConsoleBlockEntity console) {
             return new OrbitalConsoleMenu(containerId, playerInv, console);

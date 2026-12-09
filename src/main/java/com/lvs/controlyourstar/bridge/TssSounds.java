@@ -16,25 +16,25 @@ public final class TssSounds {
     private static final String TSS = TssBridge.TSS_NAMESPACE;
     private static final String RIMU = "rimulib";
 
-    public static final ResourceLocation ID_UI_CLICK = new ResourceLocation(RIMU, "ws_bind");
-    public static final ResourceLocation ID_DIAL_TICK = new ResourceLocation(RIMU, "ws_hover");
-    public static final ResourceLocation ID_SWITCH_TOGGLE = new ResourceLocation(TSS, "grav_lock_s1");
-    public static final ResourceLocation ID_CONFIRM = new ResourceLocation(RIMU, "ws_bound");
-    public static final ResourceLocation ID_ERROR = new ResourceLocation(RIMU, "ws_deny");
-    public static final ResourceLocation ID_DOCK_INSERT = new ResourceLocation(TSS, "grav_lock_m1");
-    public static final ResourceLocation ID_DOCK_EJECT = new ResourceLocation(RIMU, "ws_info_close");
-    public static final ResourceLocation ID_SAFETY_ARM = new ResourceLocation(TSS, "star_arm");
-    public static final ResourceLocation ID_LAUNCH_PRESS = new ResourceLocation(TSS, "star_press");
-    public static final ResourceLocation ID_GRAVITIA_HATCH = new ResourceLocation(TSS, "grav_charge");
-    public static final ResourceLocation ID_OMEGA_INIT = new ResourceLocation(TSS, "grav_lock_l1");
-    public static final ResourceLocation ID_OMEGA_PLASMA = new ResourceLocation(TSS, "grav_lock_l2");
-    public static final ResourceLocation ID_OMEGA_UNSEAL = new ResourceLocation(TSS, "grav_locked");
-    public static final ResourceLocation ID_OMEGA_ASSEMBLE = new ResourceLocation(TSS, "grav_assemble");
-    public static final ResourceLocation ID_OMEGA_IGNITE = new ResourceLocation(TSS, "grav_push");
-    public static final ResourceLocation ID_TABLE_ENTER = new ResourceLocation(RIMU, "ws_info_open");
-    public static final ResourceLocation ID_TABLE_EXIT = new ResourceLocation(RIMU, "ws_info_close");
-    public static final ResourceLocation ID_ABORT = new ResourceLocation(TSS, "shield_crack");
-    public static final ResourceLocation ID_SCAN_LOCK = new ResourceLocation(TSS, "grav_lock_s2");
+    public static final ResourceLocation ID_UI_CLICK = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_bind");
+    public static final ResourceLocation ID_DIAL_TICK = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_hover");
+    public static final ResourceLocation ID_SWITCH_TOGGLE = ResourceLocation.fromNamespaceAndPath(TSS, "grav_lock_s1");
+    public static final ResourceLocation ID_CONFIRM = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_bound");
+    public static final ResourceLocation ID_ERROR = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_deny");
+    public static final ResourceLocation ID_DOCK_INSERT = ResourceLocation.fromNamespaceAndPath(TSS, "grav_lock_m1");
+    public static final ResourceLocation ID_DOCK_EJECT = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_info_close");
+    public static final ResourceLocation ID_SAFETY_ARM = ResourceLocation.fromNamespaceAndPath(TSS, "star_arm");
+    public static final ResourceLocation ID_LAUNCH_PRESS = ResourceLocation.fromNamespaceAndPath(TSS, "star_press");
+    public static final ResourceLocation ID_GRAVITIA_HATCH = ResourceLocation.fromNamespaceAndPath(TSS, "grav_charge");
+    public static final ResourceLocation ID_OMEGA_INIT = ResourceLocation.fromNamespaceAndPath(TSS, "grav_lock_l1");
+    public static final ResourceLocation ID_OMEGA_PLASMA = ResourceLocation.fromNamespaceAndPath(TSS, "grav_lock_l2");
+    public static final ResourceLocation ID_OMEGA_UNSEAL = ResourceLocation.fromNamespaceAndPath(TSS, "grav_locked");
+    public static final ResourceLocation ID_OMEGA_ASSEMBLE = ResourceLocation.fromNamespaceAndPath(TSS, "grav_assemble");
+    public static final ResourceLocation ID_OMEGA_IGNITE = ResourceLocation.fromNamespaceAndPath(TSS, "grav_push");
+    public static final ResourceLocation ID_TABLE_ENTER = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_info_open");
+    public static final ResourceLocation ID_TABLE_EXIT = ResourceLocation.fromNamespaceAndPath(RIMU, "ws_info_close");
+    public static final ResourceLocation ID_ABORT = ResourceLocation.fromNamespaceAndPath(TSS, "shield_crack");
+    public static final ResourceLocation ID_SCAN_LOCK = ResourceLocation.fromNamespaceAndPath(TSS, "grav_lock_s2");
 
     private TssSounds() {
     }

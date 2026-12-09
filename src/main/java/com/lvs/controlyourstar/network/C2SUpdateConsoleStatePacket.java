@@ -4,6 +4,10 @@ import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.level.ServerPlayer;
 
 
@@ -23,7 +27,16 @@ public record C2SUpdateConsoleStatePacket(
         boolean armed,
         boolean breakBlocks,
         boolean eraseAll
-) {
+)  implements CustomPacketPayload {
+    public static final Type<C2SUpdateConsoleStatePacket> TYPE = ModNetwork.type("c2s_update_console_state");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SUpdateConsoleStatePacket> STREAM_CODEC =
+            ModNetwork.codec(C2SUpdateConsoleStatePacket::encode, C2SUpdateConsoleStatePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public static void encode(C2SUpdateConsoleStatePacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.pos);
         buf.writeInt(msg.targetX);
@@ -62,11 +75,10 @@ public record C2SUpdateConsoleStatePacket(
         );
     }
 
-    public static void handle(C2SUpdateConsoleStatePacket msg, ServerPlayer sender) {
-        ServerPlayer player = sender;
+    public static void handleServer(C2SUpdateConsoleStatePacket msg, ServerPlayer player) {
             if (player == null) return;
             if (player.distanceToSqr(msg.pos.getX() + 0.5, msg.pos.getY() + 0.5, msg.pos.getZ() + 0.5) > OrbitalConsoleBlock.MAX_INTERACT_DIST_SQ) return;
-            if (player.level().getBlockEntity(msg.pos) instanceof OrbitalConsoleBlockEntity console) {
+            if (player.serverLevel().getBlockEntity(msg.pos) instanceof OrbitalConsoleBlockEntity console) {
                 console.updateState(
                         msg.targetX,
                         msg.targetY,

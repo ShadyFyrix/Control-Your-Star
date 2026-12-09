@@ -375,6 +375,6 @@ public final class ConsoleHubLayout {
 
     public static ResourceLocation skillArtTexture(String skillId) {
         String safe = (skillId == null || skillId.isBlank()) ? "the_shooting_star" : skillId;
-        return new ResourceLocation(TSS_NAMESPACE, "textures/gui/sprites/skill/stellar_remote/" + safe + ".png");
+        return ResourceLocation.fromNamespaceAndPath(TSS_NAMESPACE, "textures/gui/sprites/skill/stellar_remote/" + safe + ".png");
     }
 }

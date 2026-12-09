@@ -30,43 +30,43 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class HubRenderHelper {
     public static final ResourceLocation WHITE_TEX =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/misc/white.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/misc/white.png");
     public static final ResourceLocation TEX_PLASMA =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_plasma.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_plasma.png");
     public static final ResourceLocation TEX_GLASS =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_glass.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_glass.png");
     public static final ResourceLocation TEX_ARMOR =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_armor.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_armor.png");
     public static final ResourceLocation TEX_CARBON =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_carbon.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_carbon.png");
     public static final ResourceLocation TEX_COPPER =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_copper.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_copper.png");
     public static final ResourceLocation TEX_HAZARD =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_hazard.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_hazard.png");
     public static final ResourceLocation TEX_DOCK_CRADLE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_dock_cradle.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_dock_cradle.png");
     public static final ResourceLocation TEX_SAFETY_PLATE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_safety_plate.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_safety_plate.png");
     public static final ResourceLocation TEX_LAUNCH_HOUSING =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_housing.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_housing.png");
     public static final ResourceLocation TEX_LAUNCH_CAP =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_cap.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_launch_cap.png");
     public static final ResourceLocation TEX_ABORT_BAR =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_abort_bar.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_abort_bar.png");
     public static final ResourceLocation TEX_GRAVITIA_VAULT =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_gravitia_vault.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_gravitia_vault.png");
     public static final ResourceLocation TEX_ROCKER_MODULE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_rocker_module.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_rocker_module.png");
     public static final ResourceLocation TEX_BULKHEAD =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_bulkhead.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_bulkhead.png");
     public static final ResourceLocation TEX_BRUSHED_METAL =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_brushed_metal.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_brushed_metal.png");
     public static final ResourceLocation TEX_DESK_MATTE =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_desk_matte.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_desk_matte.png");
     public static final ResourceLocation TEX_JOG_WHEEL =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_jog_wheel.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_jog_wheel.png");
     public static final ResourceLocation TEX_TOWER_PEDESTAL =
-            new ResourceLocation(ControlYourStar.MOD_ID, "textures/block/orbital_console_tower_pedestal.png");
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "textures/block/orbital_console_tower_pedestal.png");
 
     private static final Map<ResourceLocation, Boolean> ART_EXISTS_CACHE = new ConcurrentHashMap<>();
 
@@ -1354,9 +1354,9 @@ public final class HubRenderHelper {
         }
         Minecraft mc = Minecraft.getInstance();
         ResourceLocation skinTex = (mc != null && mc.player != null)
-                ? mc.player.getSkinTextureLocation()
+                ? mc.player.getSkin().texture()
                 : TEX_ARMOR;
-        boolean slim = mc != null && mc.player != null && "slim".equalsIgnoreCase(mc.player.getModelName());
+        boolean slim = mc != null && mc.player != null && mc.player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
         int alpha = Mth.clamp(Math.round(pose.visibility() * 255.0f), 12, 255);
         int baseCol = (alpha << 24) | 0xFFFFFF;
         VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
@@ -1478,7 +1478,7 @@ public final class HubRenderHelper {
         }
         Minecraft mc = Minecraft.getInstance();
         ResourceLocation skinTex = (mc != null && mc.player != null)
-                ? mc.player.getSkinTextureLocation()
+                ? mc.player.getSkin().texture()
                 : TEX_ARMOR;
 
         Vec3 elbow = basis.worldPoint(targetU + 0.14, -0.82, ConsoleHubLayout.DECK_Y + 0.34).subtract(refOrigin);
@@ -1562,7 +1562,7 @@ public final class HubRenderHelper {
         }
         Minecraft mc = Minecraft.getInstance();
         ResourceLocation skinTex = (mc != null && mc.player != null)
-                ? mc.player.getSkinTextureLocation()
+                ? mc.player.getSkin().texture()
                 : TEX_ARMOR;
 
         // Anchor elbow on the operator/right-foreground side so it frames cleanly opposite the left-side camera
@@ -2697,10 +2697,10 @@ public final class HubRenderHelper {
         int r = (argb >>> 16) & 0xFF;
         int g = (argb >>> 8) & 0xFF;
         int b = argb & 0xFF;
-        vc.vertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).color(r, g, b, a).uv(uMin, vTop).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).color(r, g, b, a).uv(uMin, vBot).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) br.x, (float) br.y, (float) br.z).color(r, g, b, a).uv(uMax, vBot).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).color(r, g, b, a).uv(uMax, vTop).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
+        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(r, g, b, a).setUv(uMin, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(r, g, b, a).setUv(uMin, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(r, g, b, a).setUv(uMax, vBot).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(r, g, b, a).setUv(uMax, vTop).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 
     private static void emitQuadGradient(
@@ -2714,9 +2714,9 @@ public final class HubRenderHelper {
         Matrix3f norm = pose.normal();
         int ab = (colBot >>> 24) & 0xFF, rb = (colBot >>> 16) & 0xFF, gb = (colBot >>> 8) & 0xFF, bb = colBot & 0xFF;
         int at = (colTop >>> 24) & 0xFF, rt = (colTop >>> 16) & 0xFF, gt = (colTop >>> 8) & 0xFF, bt = colTop & 0xFF;
-        vc.vertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).color(rt, gt, bt, at).uv(0f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).color(rb, gb, bb, ab).uv(0f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) br.x, (float) br.y, (float) br.z).color(rb, gb, bb, ab).uv(1f, 1f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
-        vc.vertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).color(rt, gt, bt, at).uv(1f, 0f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0f, 1f, 0f).endVertex();
+        vc.addVertex(mat, (float) tl.x, (float) tl.y, (float) tl.z).setColor(rt, gt, bt, at).setUv(0f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) bl.x, (float) bl.y, (float) bl.z).setColor(rb, gb, bb, ab).setUv(0f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) br.x, (float) br.y, (float) br.z).setColor(rb, gb, bb, ab).setUv(1f, 1f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
+        vc.addVertex(mat, (float) tr.x, (float) tr.y, (float) tr.z).setColor(rt, gt, bt, at).setUv(1f, 0f).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0f, 1f, 0f);
     }
 }

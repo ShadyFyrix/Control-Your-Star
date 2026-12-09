@@ -720,7 +720,7 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Show the live 3D Minecraft terrain feed directly unobstructed
     }
 
@@ -2250,7 +2250,7 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double delta) {
         if (showRails()) {
             int lh = leftRailHeight();
             if (leftRailOpen && inRect(mouseX, 10, leftRailW()) && mouseY >= TOP_SAFE_RAILS_H && mouseY <= TOP_SAFE_RAILS_H + lh) {

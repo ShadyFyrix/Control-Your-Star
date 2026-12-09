@@ -16,6 +16,7 @@ import cyou.rimuru.rimulib.skill.Power;
 import cyou.rimuru.rimulib.skill.Skill;
 import cyou.rimuru.rimulib.skill.Tuning;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -44,7 +45,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedScreenHandlerFactory {
+public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedScreenHandlerFactory<BlockPos> {
     public static final int MAX_WAYPOINTS = 32;
     public static final int MAX_LOGS = 10;
 
@@ -70,19 +71,19 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
             return removeItem(slot, take);
         }
 
-        public CompoundTag serializeNBT() {
+        public CompoundTag serializeNBT(HolderLookup.Provider registries) {
             CompoundTag out = new CompoundTag();
             ItemStack s = getItem(0);
-            if (!s.isEmpty()) out.put("Item", s.save(new CompoundTag()));
+            if (!s.isEmpty()) out.put("Item", s.save(registries));
             return out;
         }
 
-        public void deserializeNBT(CompoundTag tag) {
+        public void deserializeNBT(CompoundTag tag, HolderLookup.Provider registries) {
             if (tag != null && tag.contains("Item")) {
-                setItem(0, ItemStack.of(tag.getCompound("Item")));
+                setItem(0, ItemStack.parseOptional(registries, tag.getCompound("Item")));
             } else if (tag != null && tag.contains("Items", Tag.TAG_LIST)) {
                 ListTag list = tag.getList("Items", Tag.TAG_COMPOUND);
-                setItem(0, list.isEmpty() ? ItemStack.EMPTY : ItemStack.of(list.getCompound(0)));
+                setItem(0, list.isEmpty() ? ItemStack.EMPTY : ItemStack.parseOptional(registries, list.getCompound(0)));
             } else {
                 setItem(0, ItemStack.EMPTY);
             }
@@ -437,9 +438,9 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        tag.put("RemoteSlot", remoteInventory.serializeNBT());
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.put("RemoteSlot", remoteInventory.serializeNBT(registries));
         tag.putInt("TargetX", targetX);
         tag.putInt("TargetY", targetY);
         tag.putInt("TargetZ", targetZ);
@@ -470,10 +471,10 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         if (tag.contains("RemoteSlot")) {
-            remoteInventory.deserializeNBT(tag.getCompound("RemoteSlot"));
+            remoteInventory.deserializeNBT(tag.getCompound("RemoteSlot"), registries);
         }
         if (tag.contains("TargetX")) {
             targetX = tag.getInt("TargetX");
@@ -514,8 +515,8 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveWithoutMetadata(registries);
     }
 
     @Override
@@ -524,8 +525,8 @@ public class OrbitalConsoleBlockEntity extends BlockEntity implements ExtendedSc
     }
 
     @Override
-    public void writeScreenOpeningData(ServerPlayer player, FriendlyByteBuf buf) {
-        buf.writeBlockPos(this.worldPosition);
+    public BlockPos getScreenOpeningData(ServerPlayer player) {
+        return this.worldPosition;
     }
 
     @Override

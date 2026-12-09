@@ -591,7 +591,7 @@ public final class ClientLaunchCutscene {
         if (phase == Phase.PRESS && entity != null) {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && entity == mc.player) {
-                float t = phaseTicks + mc.getFrameTime();
+                float t = phaseTicks + mc.getTimer().getGameTimeDeltaPartialTick(true);
                 float rightX;
                 float rightY;
                 float rightZ;

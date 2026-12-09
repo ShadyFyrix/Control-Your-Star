@@ -653,7 +653,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Intentional no-op: keep 3D world and holographic console desk completely clear and un-dimmed.
     }
 
@@ -2482,7 +2482,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double delta) {
         if (delta == 0.0 || modalMode != ModalMode.NONE) {
             return false;
         }
@@ -2532,7 +2532,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             targetScrollOffset = Mth.clamp(targetScrollOffset + (delta < 0 ? 1 : -1), 0, maxOff);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.mouseScrolled(mouseX, mouseY, scrollX, delta);
     }
 
     @Override

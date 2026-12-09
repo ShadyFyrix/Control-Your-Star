@@ -40,7 +40,7 @@ import java.util.Set;
  * only when dirty.
  */
 public final class LiveTacticalMapRenderer {
-    public static final ResourceLocation TEXTURE_ID = new ResourceLocation(ControlYourStar.MOD_ID, "live_tactical_map");
+    public static final ResourceLocation TEXTURE_ID = ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "live_tactical_map");
 
     public static final int MAP_W = 328;
     public static final int MAP_H = 218;

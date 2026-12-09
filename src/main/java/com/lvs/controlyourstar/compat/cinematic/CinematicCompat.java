@@ -5,8 +5,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
 public final class CinematicCompat {
-    public static final ResourceLocation STATION_ID = new ResourceLocation(ControlYourStar.MOD_ID, "orbital_console");
-    public static final ResourceLocation BLOCK_ID = new ResourceLocation(ControlYourStar.MOD_ID, "orbital_console");
+    public static final ResourceLocation STATION_ID = ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console");
+    public static final ResourceLocation BLOCK_ID = ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "orbital_console");
 
     private CinematicCompat() {
     }

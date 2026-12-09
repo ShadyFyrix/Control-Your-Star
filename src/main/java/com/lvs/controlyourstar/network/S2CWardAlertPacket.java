@@ -21,7 +21,7 @@ public record S2CWardAlertPacket(
         boolean activeShield
 ) {
     public static final RimuPacket<S2CWardAlertPacket> PACKET = NetApi.packet(
-            new ResourceLocation(ControlYourStar.MOD_ID, "ward_alert"),
+            ResourceLocation.fromNamespaceAndPath(ControlYourStar.MOD_ID, "ward_alert"),
             S2CWardAlertPacket.class,
             S2CWardAlertPacket::write,
             S2CWardAlertPacket::read

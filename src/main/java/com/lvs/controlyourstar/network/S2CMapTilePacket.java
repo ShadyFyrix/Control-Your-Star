@@ -2,6 +2,10 @@ package com.lvs.controlyourstar.network;
 
 import com.lvs.controlyourstar.client.ClientPacketHandler;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +22,16 @@ public record S2CMapTilePacket(
         List<EntityBlip> entityBlips,
         List<WardBlip> wardBlips,
         boolean reconPending
-) {
+)  implements CustomPacketPayload {
+    public static final Type<S2CMapTilePacket> TYPE = ModNetwork.type("s2c_map_tile");
+    public static final StreamCodec<RegistryFriendlyByteBuf, S2CMapTilePacket> STREAM_CODEC =
+            ModNetwork.codec(S2CMapTilePacket::encode, S2CMapTilePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public record PlayerBlip(String name, int x, int y, int z, boolean self) {
     }
 
@@ -125,7 +138,7 @@ public record S2CMapTilePacket(
         return new S2CMapTilePacket(centerX, centerZ, scale, size, pixels, heights, realFlags, blips, entities, wards, reconPending);
     }
 
-    public static void handle(S2CMapTilePacket msg) {
+    public static void handleClient(S2CMapTilePacket msg) {
         ClientPacketHandler.handleMapTile(msg);
     }
 }

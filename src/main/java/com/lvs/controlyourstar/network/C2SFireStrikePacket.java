@@ -6,6 +6,10 @@ import com.lvs.controlyourstar.block.entity.OrbitalConsoleBlockEntity;
 import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import net.minecraft.server.level.ServerPlayer;
 
 
@@ -15,7 +19,16 @@ public record C2SFireStrikePacket(
         boolean fromDesk,
         boolean playCutscene,
         boolean forceGravitia
-) {
+)  implements CustomPacketPayload {
+    public static final Type<C2SFireStrikePacket> TYPE = ModNetwork.type("c2s_fire_strike");
+    public static final StreamCodec<RegistryFriendlyByteBuf, C2SFireStrikePacket> STREAM_CODEC =
+            ModNetwork.codec(C2SFireStrikePacket::encode, C2SFireStrikePacket::decode);
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
     public static void encode(C2SFireStrikePacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.pos);
         buf.writeBoolean(msg.confirmGravitia);
@@ -34,29 +47,28 @@ public record C2SFireStrikePacket(
         );
     }
 
-    public static void handle(C2SFireStrikePacket msg, ServerPlayer sender) {
-            try {
-        ServerPlayer player = sender;
-                if (player == null || player.hasDisconnected() || !player.isAlive()) {
-                    return;
-                }
-                if (player.getServer() != null && !player.getServer().isRunning()) {
-                    return;
-                }
-                if (player.distanceToSqr(msg.pos.getX() + 0.5, msg.pos.getY() + 0.5, msg.pos.getZ() + 0.5) > OrbitalConsoleBlock.MAX_INTERACT_DIST_SQ) {
-                    ControlYourStar.LOGGER.warn("Dropped C2SFireStrikePacket for {}: player at ({}, {}, {}) too far from console {}",
-                            player.getGameProfile().getName(), player.getX(), player.getY(), player.getZ(), msg.pos);
-                    return;
-                }
-                if (!(player.level().getBlockEntity(msg.pos) instanceof OrbitalConsoleBlockEntity console)) {
-                    ControlYourStar.LOGGER.warn("Dropped C2SFireStrikePacket for {}: no OrbitalConsoleBlockEntity at {}",
-                            player.getGameProfile().getName(), msg.pos);
-                    return;
-                }
-                LaunchCutsceneManager.beginLaunchSequence(
-                        player, console, msg.confirmGravitia, msg.fromDesk, msg.playCutscene, msg.forceGravitia);
-            } catch (Throwable t) {
-                ControlYourStar.LOGGER.error("Error handling C2SFireStrikePacket at {}", msg.pos, t);
+    public static void handleServer(C2SFireStrikePacket msg, ServerPlayer player) {
+        try {
+            if (player == null || player.hasDisconnected() || !player.isAlive()) {
+                return;
             }
+            if (player.level().getServer() != null && !player.level().getServer().isRunning()) {
+                return;
+            }
+            if (player.distanceToSqr(msg.pos.getX() + 0.5, msg.pos.getY() + 0.5, msg.pos.getZ() + 0.5) > OrbitalConsoleBlock.MAX_INTERACT_DIST_SQ) {
+                ControlYourStar.LOGGER.warn("Dropped C2SFireStrikePacket for {}: player at ({}, {}, {}) too far from console {}",
+                        player.getScoreboardName(), player.getX(), player.getY(), player.getZ(), msg.pos);
+                return;
+            }
+            if (!(player.serverLevel().getBlockEntity(msg.pos) instanceof OrbitalConsoleBlockEntity console)) {
+                ControlYourStar.LOGGER.warn("Dropped C2SFireStrikePacket for {}: no OrbitalConsoleBlockEntity at {}",
+                        player.getScoreboardName(), msg.pos);
+                return;
+            }
+            LaunchCutsceneManager.beginLaunchSequence(
+                    player, console, msg.confirmGravitia, msg.fromDesk, msg.playCutscene, msg.forceGravitia);
+        } catch (Throwable t) {
+            ControlYourStar.LOGGER.error("Error handling C2SFireStrikePacket at {}", msg.pos, t);
+        }
     }
 }

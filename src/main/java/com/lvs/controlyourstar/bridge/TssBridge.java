@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
 public final class TssBridge {
     private static final Logger LOGGER = LogUtils.getLogger();
     public static final String TSS_NAMESPACE = "shooting_star_demo";
-    public static final ResourceLocation STELLAR_REMOTE_ID = new ResourceLocation(TSS_NAMESPACE, "stellar_remote");
+    public static final ResourceLocation STELLAR_REMOTE_ID = ResourceLocation.fromNamespaceAndPath(TSS_NAMESPACE, "stellar_remote");
 
     private static volatile boolean handlesResolved = false;
     private static MethodHandle castSkillHandle;
