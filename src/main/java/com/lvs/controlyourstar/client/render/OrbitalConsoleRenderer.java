@@ -337,6 +337,13 @@ public class OrbitalConsoleRenderer implements BlockEntityRenderer<OrbitalConsol
             }
             return;
         }
+        if (ConsoleHandRig.isActiveFor(pos)) {
+            ConsoleHandRig.HandPose pose = ConsoleHandRig.stepAndComputePose(pos, basis, refOrigin);
+            if (pose != null) {
+                HubRenderHelper.drawArticulatedPlayerArms(poseStack, buffer, basis, pose);
+            }
+            return;
+        }
         float handProg = SupercomputerAnimState.getHandProgress(anim, partialTick);
         if (handProg < 0.0f || anim.handAction == SupercomputerAnimState.HandAction.NONE) {
             return;

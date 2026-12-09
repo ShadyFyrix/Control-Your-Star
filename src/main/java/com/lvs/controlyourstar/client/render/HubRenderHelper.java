@@ -1340,6 +1340,127 @@ public final class HubRenderHelper {
     }
 
     /**
+     * Renders both articulated 2-bone bent player arms (upper arm + forearm + outer jacket sleeve)
+     * driven by {@link ConsoleHandRig} using the live player's Minecraft skin (auto-detecting Wide vs Slim).
+     */
+    public static void drawArticulatedPlayerArms(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            ConsoleBasis basis,
+            ConsoleHandRig.HandPose pose
+    ) {
+        if (pose == null || pose.visibility() <= 0.02f) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        ResourceLocation skinTex = (mc != null && mc.player != null)
+                ? mc.player.getSkinTextureLocation()
+                : TEX_ARMOR;
+        boolean slim = mc != null && mc.player != null && "slim".equalsIgnoreCase(mc.player.getModelName());
+        int alpha = Mth.clamp(Math.round(pose.visibility() * 255.0f), 12, 255);
+        int baseCol = (alpha << 24) | 0xFFFFFF;
+        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucent(skinTex));
+
+        drawBentSkinArm(poseStack, vc, basis, pose.rightShoulder(), pose.rightElbow(), pose.rightHand(), true, slim, baseCol);
+        drawBentSkinArm(poseStack, vc, basis, pose.leftShoulder(), pose.leftElbow(), pose.leftHand(), false, slim, baseCol);
+    }
+
+    private static void drawBentSkinArm(
+            PoseStack poseStack,
+            VertexConsumer vc,
+            ConsoleBasis basis,
+            Vec3 shoulder,
+            Vec3 elbow,
+            Vec3 hand,
+            boolean isRight,
+            boolean slim,
+            int argb
+    ) {
+        double halfW = slim ? 0.036 : 0.044;
+        double halfD = 0.044;
+        // Extend forearm 0.018m back into elbow knuckle so the bent joint never shows a seam
+        Vec3 foreDir = hand.subtract(elbow);
+        double foreLen = foreDir.length();
+        Vec3 elbowOverlap = foreLen > 0.02 ? elbow.subtract(foreDir.scale(0.018 / foreLen)) : elbow;
+
+        // Skin UV base coordinates on standard 64x64 player skin sheet
+        int skinU = isRight ? 40 : 32;
+        int skinV = isRight ? 16 : 48;
+        int slvU = isRight ? 40 : 48;
+        int slvV = isRight ? 32 : 48;
+        int wPx = slim ? 3 : 4;
+
+        // 1. Base skin upper arm & forearm
+        drawArmSegmentBox(poseStack, vc, basis, shoulder, elbow, halfW, halfD, skinU, skinV, wPx, false, argb);
+        drawArmSegmentBox(poseStack, vc, basis, elbowOverlap, hand, halfW, halfD, skinU, skinV, wPx, true, argb);
+
+        // 2. Outer jacket sleeve overlay (+0.0045m inflation)
+        double slW = halfW + 0.0045;
+        double slD = halfD + 0.0045;
+        drawArmSegmentBox(poseStack, vc, basis, shoulder, elbow, slW, slD, slvU, slvV, wPx, false, argb);
+        drawArmSegmentBox(poseStack, vc, basis, elbowOverlap, hand, slW, slD, slvU, slvV, wPx, true, argb);
+    }
+
+    private static void drawArmSegmentBox(
+            PoseStack poseStack,
+            VertexConsumer vc,
+            ConsoleBasis basis,
+            Vec3 start,
+            Vec3 end,
+            double hw,
+            double hh,
+            int uvBaseX,
+            int uvBaseY,
+            int wPx,
+            boolean isForearm,
+            int argb
+    ) {
+        Vec3 axis = end.subtract(start);
+        double len = axis.length();
+        if (len < 0.02) {
+            return;
+        }
+        Vec3 dir = axis.scale(1.0 / len);
+        Vec3 side = dir.cross(UP_AXIS);
+        if (side.lengthSqr() < 1.0e-5) {
+            side = basis.rightVec();
+        } else {
+            side = side.normalize();
+        }
+        Vec3 up = side.cross(dir).normalize();
+
+        Vec3 sTl = start.add(up.scale(hh)).subtract(side.scale(hw));
+        Vec3 sBl = start.subtract(up.scale(hh)).subtract(side.scale(hw));
+        Vec3 sBr = start.subtract(up.scale(hh)).add(side.scale(hw));
+        Vec3 sTr = start.add(up.scale(hh)).add(side.scale(hw));
+
+        Vec3 eTl = end.add(up.scale(hh)).subtract(side.scale(hw));
+        Vec3 eBl = end.subtract(up.scale(hh)).subtract(side.scale(hw));
+        Vec3 eBr = end.subtract(up.scale(hh)).add(side.scale(hw));
+        Vec3 eTr = end.add(up.scale(hh)).add(side.scale(hw));
+
+        float vStart = (uvBaseY + (isForearm ? 10.0f : 4.0f)) / 64.0f;
+        float vEnd = (uvBaseY + (isForearm ? 16.0f : 10.2f)) / 64.0f;
+        float uOut0 = uvBaseX / 64.0f;
+        float uFront0 = (uvBaseX + 4.0f) / 64.0f;
+        float uIn0 = (uvBaseX + 4.0f + wPx) / 64.0f;
+        float uBack0 = (uvBaseX + 8.0f + wPx) / 64.0f;
+        float uBack1 = (uvBaseX + 8.0f + wPx * 2.0f) / 64.0f;
+
+        emitQuadShaded(poseStack, vc, sTl, eTl, eTr, sTr, argb, uFront0, vStart, uIn0, vEnd);   // top (front of arm)
+        emitQuadShaded(poseStack, vc, eBl, sBl, sBr, eBr, argb, uBack0, vEnd, uBack1, vStart); // bottom (back of arm)
+        emitQuadShaded(poseStack, vc, sTl, sBl, eBl, eTl, argb, uOut0, vStart, uFront0, vEnd); // left side
+        emitQuadShaded(poseStack, vc, eTr, eBr, sBr, sTr, argb, uIn0, vEnd, uBack0, vStart);   // right side
+        if (isForearm) {
+            float fu0 = (uvBaseX + 4.0f + wPx) / 64.0f;
+            float fu1 = (uvBaseX + 4.0f + wPx * 2.0f) / 64.0f;
+            float fv0 = uvBaseY / 64.0f;
+            float fv1 = (uvBaseY + 4.0f) / 64.0f;
+            emitQuadShaded(poseStack, vc, eTl, eBl, eBr, eTr, argb, fu0, fv0, fu1, fv1);       // fist/hand end cap
+        }
+    }
+
+    /**
      * Renders an interactive 3D player forearm & hand reaching out onto the desk hardware along a natural curved arc.
      */
     public static void drawInteractivePlayerArm(
@@ -1901,7 +2022,6 @@ public final class HubRenderHelper {
             ConsoleBasis basis,
             DeckAnimParams p
     ) {
-        VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         double podTopY = 15.56 / 16.0 + 0.004;
 
         // 1. Right Elbow Orbital Compass (bu = +0.64, bv = -0.04, yaw = -22.5 deg, local ly = 0.19)
@@ -1909,14 +2029,17 @@ public final class HubRenderHelper {
         double rcU = ConsoleHubLayout.wingLocalToU(0.64, -22.5, 0.0, 0.19);
         double rcV = ConsoleHubLayout.wingLocalToV(-0.04, -22.5, 0.0, 0.19);
         Vec3 compCtr = basis.worldPoint(rcU, rcV, podTopY).subtract(refOrigin);
-        // Ultra-subtle translucent radar sweep underneath needle (never obscures the diamond pointer)
+        // Ultra-subtle translucent radar sweep underneath needle — acquire fresh translucent buffer BEFORE solidVc!
+        VertexConsumer sweepVc = buffer.getBuffer(holoTranslucent(WHITE_TEX));
         double sweepAng = p.timeSec * (p.armed ? 2.4 : 1.15);
         Vec3 sw0 = basis.rightVec().scale(Math.sin(sweepAng)).add(basis.forwardVec().scale(Math.cos(sweepAng)));
         Vec3 sw1 = basis.rightVec().scale(Math.sin(sweepAng - 0.42)).add(basis.forwardVec().scale(Math.cos(sweepAng - 0.42)));
-        emitQuad(poseStack, holoVc,
+        emitQuad(poseStack, sweepVc,
                 compCtr.add(0.0, 0.0015, 0.0), compCtr.add(sw1.scale(0.056)).add(0.0, 0.0015, 0.0),
                 compCtr.add(sw0.scale(0.056)).add(0.0, 0.0015, 0.0), compCtr.add(0.0, 0.0015, 0.0),
-                p.armed ? 0x1CF59E0B : 0x1A38BDF8, 0f, 0f, 1f, 1f);
+                p.armed ? 0x26F59E0B : 0x2238BDF8, 0f, 0f, 1f, 1f);
+        // Now acquire solid cutout buffer for crisp opaque needle, pivot cap, Aux Gauges & EQ bars
+        VertexConsumer solidVc = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         // Precision two-tone diamond azimuth pointer + machined copper center pivot cap
         double needleAng = p.targetAzimuthRad + Math.sin(p.timeSec * 3.0) * 0.018;
         Vec3 dirFwd = basis.rightVec().scale(Math.sin(needleAng)).add(basis.forwardVec().scale(Math.cos(needleAng)));

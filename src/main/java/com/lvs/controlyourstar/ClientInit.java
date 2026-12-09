@@ -82,7 +82,8 @@ public final class ClientInit {
 
     private static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc != null && event.getEntity() == mc.player && OrbitalConsoleScreen.isScreenOpen()) {
+        if (mc != null && event.getEntity() == mc.player
+                && (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive())) {
             event.setCanceled(true);
         }
     }

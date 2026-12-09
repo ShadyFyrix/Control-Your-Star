@@ -27,17 +27,13 @@ public final class CinematicCompat {
     }
 
     public static void registerCommon() {
-        if (!isLoaded()) {
-            return;
-        }
-        CommonBridge.register();
+        // Control Your Star embeds its own standalone articulated dual-hand & enter/exit camera rig
+        // directly in OrbitalConsoleScreen + ConsoleHandRig so the console works identically whether
+        // Cinematic Interactions is installed or removed.
     }
 
     public static void registerClient() {
-        if (!isLoaded()) {
-            return;
-        }
-        ClientBridge.register();
+        // Standalone native interaction rig active; no external AddonScenes hijack needed.
     }
 
     private static final class CommonBridge {
