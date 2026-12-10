@@ -27,7 +27,7 @@ public abstract class ClientGameRendererMixin {
             GpuTextureView lightmap,
             CallbackInfo ci
     ) {
-        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             ci.cancel();
         }
     }

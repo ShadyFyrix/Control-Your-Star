@@ -639,7 +639,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
     private static Vec3 presetEyeOffset(ConsoleBasis b, PovPreset p) {
         return switch (p) {
-            case TABLE -> b.forwardVec().scale(0.84).add(0.0, 0.08, 0.0);
+            case TABLE -> b.forwardVec().scale(1.16).add(0.0, 0.34, 0.0);
             case SCREEN -> b.forwardVec().scale(0.28).add(0.0, 0.14, 0.0);
             default -> b.forwardVec().scale(0.10).add(0.0, 0.25, 0.0);
         };
@@ -647,7 +647,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
     private static Vec3 presetLookOffset(ConsoleBasis b, PovPreset p) {
         return switch (p) {
-            case TABLE -> b.forwardVec().scale(-0.14).add(0.0, -0.34, 0.0);
+            case TABLE -> b.forwardVec().scale(-0.14).add(0.0, -0.35, 0.0);
             case SCREEN -> new Vec3(0.0, 0.44, 0.0);
             default -> new Vec3(0.0, 0.03, 0.0);
         };
@@ -655,7 +655,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
     private static float presetFov(PovPreset p) {
         return switch (p) {
-            case TABLE -> 41.0f;
+            case TABLE -> 43.0f;
             case SCREEN -> 50.0f;
             default -> 59.0f;
         };
@@ -2782,11 +2782,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     public boolean keyPressed(KeyEvent event) {
         int keyCode = event.key();
         if (modalMode != ModalMode.NONE) {
-            if (keyCode == InputConstants.KEY_V && modalMode == ModalMode.NONE) {
-            cyclePovPreset();
-            return true;
-        }
-        if (keyCode == InputConstants.KEY_ESCAPE) {
+            if (keyCode == InputConstants.KEY_ESCAPE) {
                 modalMode = ModalMode.NONE;
                 playDeskSound(TssSounds.uiClick(), 0.45f, 0.85f);
                 return true;
@@ -2801,7 +2797,21 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             }
             return true;
         }
-        if (keyCode == InputConstants.KEY_V && modalMode == ModalMode.NONE) {
+        if (keyCode == InputConstants.KEY_SPACE && !inventoryDrawerOpen && !isWalkUpApproaching()) {
+            TssBridge.SkillMetadata sk = ClientConsoleState.findSkillByIndex(selectedSkillIndex);
+            boolean isGrav = sk != null && sk.isGravitia();
+            if (isGrav && omegaAuth.isUnsealed(System.currentTimeMillis())) {
+                ConsoleHandRig.triggerGesture(consolePos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                        ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, ConsoleHubLayout.DECK_Y + 0.05, false);
+                triggerGravitiaLaunch();
+            } else {
+                ConsoleHandRig.triggerGesture(consolePos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
+                        ConsoleHubLayout.LAUNCH_U, ConsoleHubLayout.LAUNCH_V, ConsoleHubLayout.DECK_Y + 0.05, false);
+                triggerLaunch();
+            }
+            return true;
+        }
+        if (keyCode == InputConstants.KEY_V) {
             cyclePovPreset();
             return true;
         }
@@ -3237,6 +3247,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             ClientLaunchCutscene.armSilentLaunchSuppression(OmegaAuthProtocol.silentSuppressionDurationMs(skill.isGravitia()));
             CutsceneDirector.setEnabled(false);
             playDeskSound(TssSounds.launchPress(), 0.8f, 1.25f);
+        } else {
+            suppressExitGlideOnClose = true;
         }
         pushStateToServer();
         ModNetwork.sendToServer(new C2SFireStrikePacket(consolePos, confirmGrav, true, cutscenesOn, false));

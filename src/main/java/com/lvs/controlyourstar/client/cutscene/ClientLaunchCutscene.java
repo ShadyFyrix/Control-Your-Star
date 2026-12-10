@@ -156,6 +156,24 @@ public final class ClientLaunchCutscene {
         return phase != Phase.IDLE;
     }
 
+    /**
+     * Returns true only while a launch cutscene (our 2-shot PRESS or an active TSS/Addon/fallback
+     * camera) is actually driving the viewport, so player movement and first-person hands restore
+     * the exact frame TSS's outcam lands back on the player.
+     */
+    public static boolean isBlockingControl() {
+        if (phase == Phase.PRESS) {
+            return true;
+        }
+        if (phase == Phase.STRIKE_LIVE) {
+            if (isExternalCutscenePlaying() || (activeOurCutscene != null && !activeOurCutscene.finished())) {
+                return true;
+            }
+            return !sawTssCutscene && phaseTicks < 22;
+        }
+        return false;
+    }
+
     public static boolean isPressPhaseActive() {
         return phase == Phase.PRESS;
     }
@@ -224,8 +242,12 @@ public final class ClientLaunchCutscene {
         if (player == null || player != Minecraft.getInstance().player) {
             return false;
         }
-        if (phase != Phase.IDLE) {
+        if (phase == Phase.PRESS) {
             return true;
+        }
+        if (phase == Phase.STRIKE_LIVE) {
+            // Release movement immediately once TSS/Addon's own outcam finishes returning to the player
+            return isExternalCutscenePlaying() || (activeOurCutscene != null && !activeOurCutscene.finished());
         }
         return exitGraceTicks > 0 && !player.level().hasChunk(player.chunkPosition().x(), player.chunkPosition().z());
     }
@@ -316,21 +338,14 @@ public final class ClientLaunchCutscene {
                 aftermathQueued = true;
             }
             case END -> {
-                if (phase == Phase.AFTERMATH) {
-                    // Let our unified 16-tick monitor pullback finish smoothly to seatedEye!
+                if (phase == Phase.IDLE) {
                     return;
                 }
-                boolean nearConsole = startedFromDesk && consolePos != null
-                        && mc.player != null
-                        && mc.player.distanceToSqr(consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) <= 64.0;
-                if (phase == Phase.STRIKE_LIVE && nearConsole) {
-                    // Unify ALL TSS & Addon skills (including Gravitia / watchdog completions) through the
-                    // exact same AFTERMATH monitor pullback -> seamless seated desk handoff.
-                    startAftermathCutscene(mc);
+                // Let TSS/Addon's own outcam finish cleanly back to the player without hard-cutting into a monitor zoom.
+                boolean stillPlayingExternal = phase == Phase.STRIKE_LIVE && isExternalCutscenePlaying();
+                if (stillPlayingExternal) {
+                    aftermathQueued = true;
                     return;
-                }
-                if (phase != Phase.IDLE) {
-                    beginSmoothExitFromLiveCamera(mc);
                 }
                 endLocalCutscene(false, false);
             }
@@ -399,10 +414,15 @@ public final class ClientLaunchCutscene {
         if (phase == Phase.IDLE) {
             return;
         }
-        Minecraft mc = Minecraft.getInstance();
-        beginSmoothExitFromLiveCamera(mc);
         BlockPos exitConsole = consolePos;
-        endLocalCutscene(true, false);
+        boolean letRimulibSmoothSkip = phase == Phase.STRIKE_LIVE && CutsceneDirector.active() && activeOurCutscene == null;
+        if (letRimulibSmoothSkip) {
+            // Use Rimulib's native 14-tick smooth skip outcam back to the player instead of hard-clearing!
+            CutsceneDirector.skip();
+            endLocalCutscene(false, false);
+        } else {
+            endLocalCutscene(true, false);
+        }
         ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
     }
 
@@ -483,7 +503,7 @@ public final class ClientLaunchCutscene {
             suppressPostAftermathUntilMs = System.currentTimeMillis() + 1200L;
         }
 
-        if (clearDirector || CutsceneDirector.active()) {
+        if (clearDirector) {
             CutsceneDirector.clear();
         }
         if (hasSavedDirectorSettings) {
@@ -493,15 +513,10 @@ public final class ClientLaunchCutscene {
         }
         if (wasActive) {
             exitGraceTicks = 40;
-            if (reopenDesk) {
-                if (CinematicCompat.isLoaded()) {
-                    CinematicCompat.reopenDeskSceneInstant(targetConsole);
-                } else if (targetConsole != null) {
-                    ModNetwork.sendToServer(new C2SOpenConsolePacket(targetConsole));
-                }
-            } else {
-                CinematicCompat.dropActiveScene();
+            if (targetConsole != null && !BlockPos.ZERO.equals(targetConsole)) {
+                SupercomputerAnimState.triggerPostLaunchCooldown(targetConsole);
             }
+            CinematicCompat.dropActiveScene();
         }
     }
 
@@ -539,23 +554,30 @@ public final class ClientLaunchCutscene {
             }
         }
 
-        // Wait 5 ticks of quiet after TSS/Addon cutscene ends so multi-part TSS films finish cleanly
-        boolean tssStablyEnded = !tssPlaying && (!sawTssCutscene || tssCutsceneEndedTicks >= 5);
-        boolean clientDetectedTssFinished = sawTssCutscene && !tssPlaying && tssCutsceneEndedTicks >= 5;
+        // Wait cleanly for TSS/Addon's own outcam (or our fallback watch cam) to finish returning to the player.
+        // Never inject a competing monitor zoom-out or force-reopen the console on top of TSS's outcam!
+        boolean fallbackFinished = activeOurCutscene != null && activeOurCutscene.finished();
+        boolean externalCalmlyEnded = sawTssCutscene && !tssPlaying && tssCutsceneEndedTicks >= 10;
         int hardLimit = LaunchCutsceneManager.computeStrikeLiveHardLimitTicks(estStrikeTicks, isGravitiaLaunch);
         if (phaseTicks > hardLimit + 40) {
             ControlYourStar.LOGGER.warn("Client launch STRIKE_LIVE exceeded hard limit ({} ticks, gravitia={}) for console {}; exiting cutscene",
                     phaseTicks, isGravitiaLaunch, consolePos);
             BlockPos exitConsole = consolePos;
-            endLocalCutscene(true, false);
+            endLocalCutscene(false, false);
             ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
             return;
         }
-        boolean timedOutWithoutTss = !tssPlaying
+        boolean timedOutWithoutTss = !tssPlaying && activeOurCutscene == null
                 && LaunchCutsceneManager.isClientStrikeLiveTimedOut(phaseTicks, estStrikeTicks, isGravitiaLaunch);
-        if ((aftermathQueued && tssStablyEnded) || clientDetectedTssFinished || timedOutWithoutTss) {
-            ModNetwork.sendToServer(C2SLaunchCutscenePacket.startAftermath(consolePos));
-            startAftermathCutscene(mc);
+        if (fallbackFinished || externalCalmlyEnded || (aftermathQueued && !tssPlaying && tssCutsceneEndedTicks >= 6) || timedOutWithoutTss) {
+            BlockPos exitConsole = consolePos;
+            if (exitConsole != null && !BlockPos.ZERO.equals(exitConsole)) {
+                ModNetwork.sendToServer(C2SLaunchCutscenePacket.focus(
+                        exitConsole, false, exitConsole.getX() + 0.5, exitConsole.getY() + 1.0, exitConsole.getZ() + 0.5));
+                ModNetwork.sendToServer(new C2SRequestLive3DPacket(exitConsole, targetX, targetZ));
+            }
+            endLocalCutscene(false, false);
+            ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
         }
     }
 
@@ -588,12 +610,8 @@ public final class ClientLaunchCutscene {
         if (cutscene == null) {
             return false;
         }
-        boolean isOurs = cutscene == activeOurCutscene;
-        if (!isOurs && (phase == Phase.AFTERMATH || System.currentTimeMillis() < suppressPostAftermathUntilMs)) {
-            return true;
-        }
         return LaunchCutsceneManager.shouldSuppressExternalCutscene(
-                isOurs,
+                cutscene == activeOurCutscene,
                 ClientRimulibIntegration.isConsoleCutscenesEnabled(),
                 OrbitalConsoleScreen.isScreenOpen(),
                 System.currentTimeMillis() < suppressExternalCutscenesUntilMs
@@ -852,7 +870,7 @@ public final class ClientLaunchCutscene {
         Vec3 impact = new Vec3(targetX + 0.5, targetY, targetZ + 0.5);
         Subject targetSubj = fixedTargetSubject(impact);
 
-        Shot watchShot = FilmApi.cut(0, 160, (subj, partialTick, eased) -> {
+        Shot watchShot = FilmApi.cut(0, 110, (subj, partialTick, eased) -> {
             double k = eased;
             double ang = -0.65 + k * 1.45;
             double r = Mth.lerp((float) k, 58.0f, 40.0f);

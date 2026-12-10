@@ -2317,7 +2317,7 @@ public class SatelliteCameraScreen extends Screen {
             ClientSatelliteCamera.resetGimbal();
             return true;
         }
-        if (keyCode == InputConstants.KEY_SPACE && armed) {
+        if (keyCode == InputConstants.KEY_SPACE) {
             onLaunchPressed();
             return true;
         }
