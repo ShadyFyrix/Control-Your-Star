@@ -14,16 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ConsoleHandRigTest {
 
     @Test
-    void viewportShouldersStayOffScreenBelowBottomBorderForAllControls() {
+    void armsAlwaysDescendFromAboveDeskWithExactUniformProportions() {
         ConsoleHubLayout.ConsoleBasis basis = ConsoleHubLayout.computeBasis(BlockPos.ZERO, Direction.NORTH);
         Vec3 camEye = ConsoleHubLayout.seatedEye(basis).add(basis.forwardVec().scale(0.30)).add(0.0, 0.28, 0.0);
         Vec3 camLook = ConsoleHubLayout.seatedLookTarget(basis).add(0.0, 0.03, 0.0);
         Vec3 camFwd = camLook.subtract(camEye).normalize();
         Vec3 camRight = camFwd.cross(new Vec3(0.0, 1.0, 0.0)).normalize();
-        Vec3 camUp = camRight.cross(camFwd).normalize();
-
-        double tanHalfV = Math.tan(Math.toRadians(56.0 * 0.5));
-        double tanHalfH = tanHalfV * (16.0 / 9.0);
+        Vec3 horizFwd = new Vec3(camFwd.x, 0.0, camFwd.z).normalize();
 
         double[][] targets = {
                 {ConsoleHubLayout.DOCK_U, ConsoleHubLayout.DOCK_V, 0.0},
@@ -37,27 +34,19 @@ class ConsoleHandRigTest {
 
         for (double[] t : targets) {
             boolean isRight = t[2] > 0.5;
-            Vec3 handW = basis.worldPoint(t[0], t[1], ConsoleHubLayout.DECK_Y + 0.08);
-            Vec3 shW = ConsoleHandRig.computeViewportShoulder(camEye, camFwd, camRight, camUp, tanHalfH, tanHalfV, handW, isRight);
+            Vec3 handW = basis.worldPoint(t[0], t[1], ConsoleHubLayout.DECK_Y + 0.06);
+            Vec3 rootW = ConsoleHandRig.computeArmOrigin(camEye, horizFwd, camRight, handW, isRight);
 
-            Vec3 rel = shW.subtract(camEye);
-            double depth = rel.dot(camFwd);
-            double ndcY = rel.dot(camUp) / (depth * tanHalfV);
-            assertTrue(depth > 0.30, "Shoulder must sit ahead of near clip plane");
-            assertTrue(ndcY < -1.10, "Shoulder root must remain strictly off-screen below bottom border, got ndcY=" + ndcY);
-
-            double dist = handW.distanceTo(shW);
-            assertTrue(dist >= 0.30 && dist <= 0.95, "Shoulder-to-hand distance should be ergonomic, got " + dist);
-
-            Vec3 elbow = ConsoleHandRig.solveElbow(shW, handW, isRight, camRight, camUp);
-            assertTrue(Double.isFinite(elbow.x) && Double.isFinite(elbow.y) && Double.isFinite(elbow.z));
-            assertTrue(elbow.distanceTo(shW) > 0.20 && elbow.distanceTo(handW) > 0.20);
+            assertTrue(rootW.y > handW.y + 0.08,
+                    "Arm root must stay cleanly above the desk surface (never poke up through floor), rootY=" + rootW.y + ", handY=" + handW.y);
+            assertEquals(ConsoleHandRig.ARM_LENGTH, handW.distanceTo(rootW), 1.0e-4,
+                    "Arm length must remain exact 1:1 uniform scale with zero stretch");
         }
     }
 
     @Test
     void modelPartArmBasisIsStrictlyRightHandedAndMapsTopFaceUpward() {
-        Vec3 dir = new Vec3(0.0, 0.0, -1.0); // reaching forward (north)
+        Vec3 dir = new Vec3(0.0, 0.0, -1.0);
         Vec3 upRef = new Vec3(0.0, 1.0, 0.0);
         Vec3 right = dir.cross(upRef).normalize();
         Vec3 armTop = right.cross(dir).normalize();
