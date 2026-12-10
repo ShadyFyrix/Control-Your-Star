@@ -53,8 +53,8 @@ public final class ConsoleHandRig {
     /** Exact world length of a 12-pixel vanilla arm at ARM_SCALE (12/16 * 0.54 = 0.405m). */
     public static final double ARM_LENGTH = (12.0 / 16.0) * ARM_SCALE;
 
-    private static final double ENTER_MS = 520.0;
-    private static final double EXIT_MS = 420.0;
+    private static final double ENTER_MS = 640.0;
+    private static final double EXIT_MS = 520.0;
     private static final Vec3 WORLD_UP = new Vec3(0.0, 1.0, 0.0);
 
     // Rest poses tucked politely at front-left / front-right bolsters so no switches are obstructed
