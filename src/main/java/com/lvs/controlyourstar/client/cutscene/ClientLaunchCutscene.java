@@ -99,6 +99,7 @@ public final class ClientLaunchCutscene {
     private static float savedRightPosX, savedRightPosY, savedRightPosZ;
     private static float savedLeftX, savedLeftY, savedLeftZ;
     private static float savedLeftPosX, savedLeftPosY, savedLeftPosZ;
+    private static float savedBodyX, savedBodyY, savedBodyZ;
 
     private ClientLaunchCutscene() {
     }
@@ -718,6 +719,9 @@ public final class ClientLaunchCutscene {
             savedLeftPosX = model.leftArm.x;
             savedLeftPosY = model.leftArm.y;
             savedLeftPosZ = model.leftArm.z;
+            savedBodyX = model.body.xRot;
+            savedBodyY = model.body.yRot;
+            savedBodyZ = model.body.zRot;
             hasArmSnapshot = true;
         } else {
             hasArmSnapshot = false;
@@ -739,53 +743,92 @@ public final class ClientLaunchCutscene {
             model.leftArm.x = savedLeftPosX;
             model.leftArm.y = savedLeftPosY;
             model.leftArm.z = savedLeftPosZ;
+            model.body.xRot = savedBodyX;
+            model.body.yRot = savedBodyY;
+            model.body.zRot = savedBodyZ;
             hasArmSnapshot = false;
             restored = true;
         }
-        // Animate the real LocalPlayer:
-        // Shot 1 (0..12t): gradually lowers right hand downward in front of camera
-        // Shot 2 (12..26t): presses right hand decisively down onto the Launch/Gravitia button
-        if (phase == Phase.PRESS && entity != null) {
+        // Animate the real LocalPlayer seamlessly across PRESS -> STRIKE_LIVE so the operator
+        // actively presses the physical launch deck and then gazes upward watching the orbital strike
+        // (never falsely raising a handheld remote, and never freezing motionless like a statue).
+        if (entity != null && (phase == Phase.PRESS || phase == Phase.STRIKE_LIVE)) {
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && entity == mc.player) {
                 float t = phaseTicks + mc.getFrameTime();
-                float rightX;
-                float rightY;
-                float rightZ;
-                float headPitch;
-                if (t < PRESS_SHOT1_END_TICK) {
-                    float k = smoothStep(t / PRESS_SHOT1_END_TICK);
-                    rightX = Mth.lerp(k, -2.30f, -1.42f);
-                    rightY = Mth.lerp(k, -0.10f, -0.22f);
-                    rightZ = Mth.lerp(k, 0.24f, 0.08f);
-                    headPitch = Mth.lerp(k, 0.02f, 0.18f);
-                } else if (t < PRESS_IMPACT_END_TICK) {
-                    float k = smoothStep((t - PRESS_SHOT1_END_TICK) / (PRESS_IMPACT_END_TICK - PRESS_SHOT1_END_TICK));
-                    rightX = Mth.lerp(k, -1.42f, -1.02f);
-                    rightY = Mth.lerp(k, -0.22f, -0.28f);
-                    rightZ = Mth.lerp(k, 0.08f, 0.02f);
-                    headPitch = Mth.lerp(k, 0.18f, 0.26f);
-                } else {
-                    float recoil = Mth.sin(Mth.clamp((t - PRESS_IMPACT_END_TICK) / 8.0f, 0.0f, 1.0f) * Mth.PI) * 0.06f;
-                    rightX = -1.02f + recoil;
-                    rightY = -0.28f;
-                    rightZ = 0.02f;
-                    headPitch = 0.26f;
+                if (phase == Phase.PRESS) {
+                    float rightX;
+                    float rightY;
+                    float rightZ;
+                    float leftX;
+                    float bodyX;
+                    float bodyY;
+                    float headPitch;
+                    if (t < PRESS_SHOT1_END_TICK) {
+                        float k = smoothStep(t / PRESS_SHOT1_END_TICK);
+                        rightX = Mth.lerp(k, -2.28f, -1.38f);
+                        rightY = Mth.lerp(k, -0.08f, -0.24f);
+                        rightZ = Mth.lerp(k, 0.26f, 0.08f);
+                        leftX = Mth.lerp(k, -0.28f, -0.72f);
+                        bodyX = Mth.lerp(k, 0.02f, 0.14f);
+                        bodyY = Mth.lerp(k, 0.04f, -0.09f);
+                        headPitch = Mth.lerp(k, 0.00f, 0.24f);
+                    } else if (t < PRESS_IMPACT_END_TICK) {
+                        float k = smoothStep((t - PRESS_SHOT1_END_TICK) / (PRESS_IMPACT_END_TICK - PRESS_SHOT1_END_TICK));
+                        rightX = Mth.lerp(k, -1.38f, -0.96f);
+                        rightY = Mth.lerp(k, -0.24f, -0.28f);
+                        rightZ = Mth.lerp(k, 0.08f, 0.02f);
+                        leftX = -0.72f;
+                        bodyX = Mth.lerp(k, 0.14f, 0.20f);
+                        bodyY = -0.09f;
+                        headPitch = Mth.lerp(k, 0.24f, 0.30f);
+                    } else {
+                        float recoil = Mth.sin(Mth.clamp((t - PRESS_IMPACT_END_TICK) / 8.0f, 0.0f, 1.0f) * Mth.PI) * 0.07f;
+                        rightX = -0.96f + recoil;
+                        rightY = -0.28f;
+                        rightZ = 0.02f;
+                        leftX = -0.72f;
+                        bodyX = 0.17f - recoil * 0.4f;
+                        bodyY = -0.08f;
+                        headPitch = 0.28f;
+                    }
+                    model.rightArm.xRot = rightX;
+                    model.rightArm.yRot = rightY;
+                    model.rightArm.zRot = rightZ;
+                    model.leftArm.xRot = leftX;
+                    model.leftArm.yRot = 0.22f;
+                    model.leftArm.zRot = -0.06f;
+                    model.body.xRot = bodyX;
+                    model.body.yRot = bodyY;
+                    model.head.xRot = headPitch;
+                    model.hat.copyFrom(model.head);
+                    restored = true;
+                } else if (isExternalCutscenePlaying() || (activeOurCutscene != null && !activeOurCutscene.finished())) {
+                    // Post-press Orbital Command Watch pose: smoothly lifts hand off desk & tilts head
+                    // skyward with living breathing sway while watching the orbital strike charge/descend.
+                    float rise = smoothStep(Mth.clamp(t / 14.0f, 0.0f, 1.0f));
+                    float breath = Mth.sin(t * 0.14f);
+                    float slowDrift = Mth.sin(t * 0.06f);
+                    float gazeUp = smoothStep(Mth.clamp((t - 2.0f) / 18.0f, 0.0f, 1.0f));
+                    model.rightArm.xRot = Mth.lerp(rise, -0.96f, -0.30f) + breath * 0.045f;
+                    model.rightArm.yRot = Mth.lerp(rise, -0.28f, -0.10f);
+                    model.rightArm.zRot = Mth.lerp(rise, 0.02f, 0.10f) + breath * 0.025f;
+                    model.leftArm.xRot = Mth.lerp(rise, -0.72f, -0.16f) - breath * 0.035f;
+                    model.leftArm.yRot = Mth.lerp(rise, 0.22f, 0.08f);
+                    model.leftArm.zRot = Mth.lerp(rise, -0.06f, -0.09f) - breath * 0.02f;
+                    model.body.xRot = Mth.lerp(rise, 0.16f, -0.06f) + breath * 0.015f;
+                    model.body.yRot = Mth.lerp(rise, -0.08f, slowDrift * 0.05f);
+                    model.head.xRot = Mth.lerp(gazeUp, 0.26f, -0.52f) + slowDrift * 0.045f;
+                    model.head.yRot = slowDrift * 0.12f;
+                    model.hat.copyFrom(model.head);
+                    restored = true;
                 }
-                model.rightArm.xRot = rightX;
-                model.rightArm.yRot = rightY;
-                model.rightArm.zRot = rightZ;
-                model.leftArm.xRot = -0.68f;
-                model.leftArm.yRot = 0.22f;
-                model.leftArm.zRot = -0.06f;
-                model.head.xRot = headPitch;
-                model.hat.copyFrom(model.head);
-                restored = true;
             }
         }
         if (restored) {
             model.rightSleeve.copyFrom(model.rightArm);
             model.leftSleeve.copyFrom(model.leftArm);
+            model.jacket.copyFrom(model.body);
         }
     }
 
@@ -864,12 +907,12 @@ public final class ClientLaunchCutscene {
             return new CameraPose(faceCamStart.lerp(faceCamEnd, k), faceTargetStart.lerp(faceTargetEnd, k), fov, roll);
         });
 
-        // Shot 2 (12..26t): Hard cut to the LEFT side of the Launch/Gravitia button as the player's hand descends & presses it!
+        // Shot 2 (12..56t: slam finishes at 26t & holds at full weight 1.0 past 42t until server STRIKE_LIVE cuts to TSS/Addon):
         Vec3 leftSideCamStart = basis.worldPoint(btnU - 0.56, btnV - 0.24, ConsoleHubLayout.DECK_Y + 0.24);
         Vec3 leftSideCamEnd = basis.worldPoint(btnU - 0.44, btnV - 0.16, ConsoleHubLayout.DECK_Y + 0.18);
-        Shot leftSideButtonPressShot = FilmApi.cut(12, 26, (subj, partialTick, eased) -> {
-            double k = Cutscene.easeInOut(eased);
-            float pressTick = 12.0f + eased * 14.0f;
+        Shot leftSideButtonPressShot = FilmApi.cut(12, 56, (subj, partialTick, eased) -> {
+            float pressTick = 12.0f + eased * 44.0f;
+            double k = Cutscene.easeInOut(Mth.clamp((pressTick - 12.0f) / 14.0f, 0.0f, 1.0f));
             float pressNorm = pressTick <= PRESS_IMPACT_START_TICK ? 0.0f
                     : (pressTick >= PRESS_IMPACT_END_TICK ? 1.0f
                     : smoothStep((pressTick - PRESS_IMPACT_START_TICK) / (PRESS_IMPACT_END_TICK - PRESS_IMPACT_START_TICK)));
