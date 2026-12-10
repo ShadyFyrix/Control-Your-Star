@@ -546,7 +546,9 @@ public final class SupercomputerAnimState {
             if (e.postLaunchCoolTicks > 0) {
                 e.postLaunchCoolTicks--;
                 e.ventOpen = Math.min(1.0f, e.ventOpen + 0.22f);
-                if (mc.level.getRandom().nextInt(2) == 0) {
+                if (!com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene.isActive()
+                        && !com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen.isScreenOpen()
+                        && mc.level.getRandom().nextInt(3) == 0) {
                     spawnCooldownSteam(mc, pos);
                 }
             } else {
@@ -605,16 +607,16 @@ public final class SupercomputerAnimState {
 
     private static void spawnCooldownSteam(Minecraft mc, BlockPos pos) {
         for (int side = -1; side <= 1; side += 2) {
-            double px = pos.getX() + 0.5 + side * 0.62 + (mc.level.getRandom().nextDouble() - 0.5) * 0.08;
-            double py = pos.getY() + 0.52 + (mc.level.getRandom().nextDouble() - 0.5) * 0.12;
-            double pz = pos.getZ() + 0.5 + (mc.level.getRandom().nextDouble() - 0.5) * 0.25;
+            double px = pos.getX() + 0.5 + side * 0.68 + (mc.level.getRandom().nextDouble() - 0.5) * 0.08;
+            double py = pos.getY() + 0.28 + (mc.level.getRandom().nextDouble() - 0.5) * 0.08;
+            double pz = pos.getZ() + 0.5 + (mc.level.getRandom().nextDouble() - 0.5) * 0.22;
             mc.level.addParticle(
-                    ParticleTypes.CLOUD,
+                    ParticleTypes.ELECTRIC_SPARK,
                     px, py, pz,
-                    side * 0.035, 0.035 + mc.level.getRandom().nextDouble() * 0.02, 0.0
+                    side * 0.025, 0.015 + mc.level.getRandom().nextDouble() * 0.01, 0.0
             );
             if (mc.level.getRandom().nextInt(3) == 0) {
-                mc.level.addParticle(ParticleTypes.END_ROD, px, py + 0.05, pz, side * 0.02, 0.04, 0.0);
+                mc.level.addParticle(ParticleTypes.END_ROD, px, py + 0.04, pz, side * 0.018, 0.02, 0.0);
             }
         }
     }

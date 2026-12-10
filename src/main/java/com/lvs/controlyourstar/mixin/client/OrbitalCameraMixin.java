@@ -3,8 +3,10 @@ package com.lvs.controlyourstar.mixin.client;
 import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
 import com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen;
+import cyou.rimuru.rimulib.client.cinematic.CutsceneDirector;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,6 +30,14 @@ public abstract class OrbitalCameraMixin {
     private void cys$applySatelliteCamera(float partialTick, CallbackInfo ci) {
         if (ClientLaunchCutscene.isPressPhaseActive()) {
             this.detached = true;
+        } else if (Minecraft.getInstance().options.getCameraType().isFirstPerson()
+                && (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive())
+                && !ClientLaunchCutscene.isActive()
+                && !ClientSatelliteCamera.isActive()
+                && !CutsceneDirector.active()) {
+            // Keep first-person camera non-detached during seated console & exit glide so
+            // LocalPlayer's 3rd-person body and held Stellar Remote never clip through the cockpit view.
+            this.detached = false;
         }
         if (!ClientSatelliteCamera.isActive()) {
             return;
@@ -60,7 +70,7 @@ public abstract class OrbitalCameraMixin {
         Camera self = (Camera) (Object) this;
         if (ClientSatelliteCamera.isActive()) {
             ClientSatelliteCamera.updateRenderMatrices(self, state.viewRotationMatrix, state.projectionMatrix);
-        } else if (OrbitalConsoleScreen.isScreenOpen()) {
+        } else if (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive()) {
             OrbitalConsoleScreen.updateRenderMatrices(self, state.viewRotationMatrix, state.projectionMatrix);
         }
     }

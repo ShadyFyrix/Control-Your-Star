@@ -309,7 +309,12 @@ public final class ClientLaunchCutscene {
                 startedFromDesk = pkt.fromDesk();
                 aftermathQueued = true;
             }
-            case END -> endLocalCutscene(false, false);
+            case END -> {
+                boolean returnToDesk = phase != Phase.IDLE && startedFromDesk && consolePos != null
+                        && mc.player != null
+                        && mc.player.distanceToSqr(consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) <= 64.0;
+                endLocalCutscene(false, returnToDesk);
+            }
         }
     }
 
@@ -528,6 +533,12 @@ public final class ClientLaunchCutscene {
                 Shot shot = cutscene.shots.get(i);
                 var p0 = shot.path().pose(cutscene.subject, 0.0f, 0.25f);
                 var p1 = shot.path().pose(cutscene.subject, 0.0f, 0.75f);
+                if (isExternalClockDrivenShot(p0.position(), p0.yaw(), p0.pitch(), p1.position(), p1.yaw(), p1.pitch())) {
+                    // Addon cutscenes such as ST-16 Metal Star / SA-Series ignore shot parameter u and drive
+                    // camera poses from FilmApi.time(); never trim or fast-forward their synchronized timeline.
+                    minIdx = 0;
+                    break;
+                }
                 if (isPlayerCloseupPose(p0.position(), playerFeet) || isPlayerCloseupPose(p1.position(), playerFeet)) {
                     minIdx = i + 1;
                 } else {
@@ -538,12 +549,20 @@ public final class ClientLaunchCutscene {
                 trimmedCutsceneRef = new WeakReference<>(cutscene);
                 trimmedMinShotIdx = minIdx;
                 cutscene.fadeIn = Math.min(cutscene.fadeIn, 2);
-                if (cutscene.clock == null) {
-                    cutscene.elapsed = Math.max(cutscene.elapsed, cutscene.shots.get(minIdx).start());
-                }
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Returns true when evaluating a shot at u=0.25 vs u=0.75 yields the exact same position and orientation,
+     * indicating an external-clock / FilmApi.time()-driven addon cutscene whose timeline must not be trimmed.
+     */
+    public static boolean isExternalClockDrivenShot(
+            Vec3 pos0, float yaw0, float pitch0,
+            Vec3 pos1, float yaw1, float pitch1
+    ) {
+        return LaunchCutsceneManager.isExternalClockDrivenShot(pos0, yaw0, pitch0, pos1, yaw1, pitch1);
     }
 
     public static int getMinShotIndex(Cutscene cutscene) {
