@@ -4,6 +4,7 @@ import com.lvs.controlyourstar.bridge.TssSounds;
 import com.lvs.controlyourstar.ControlYourStar;
 import com.lvs.controlyourstar.block.OrbitalConsoleBlock;
 import com.lvs.controlyourstar.client.ClientRimulibIntegration;
+import com.lvs.controlyourstar.client.ClientTssAudio;
 import com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen;
 import com.lvs.controlyourstar.client.render.ConsoleHubLayout;
 import com.lvs.controlyourstar.client.render.ConsoleHubLayout.ConsoleBasis;
@@ -89,6 +90,7 @@ public final class ClientLaunchCutscene {
 
     private static long suppressCastPoseUntilMs = 0L;
     private static volatile long suppressExternalCutscenesUntilMs = 0L;
+    private static volatile long suppressPostAftermathUntilMs = 0L;
     private static WeakReference<Cutscene> trimmedCutsceneRef = new WeakReference<>(null);
     private static int trimmedMinShotIdx = 0;
 
@@ -138,11 +140,14 @@ public final class ClientLaunchCutscene {
             }
         } else if (phase == Phase.AFTERMATH) {
             float t = phaseTicks + frame.partial();
-            if (t >= 0.0f && t <= 14.0f) {
-                float u = t / 14.0f;
+            if (t >= 0.0f && t <= 16.0f) {
+                float u = t / 16.0f;
                 float bell = Mth.sin(u * Mth.PI);
-                fx.zoomBlur = Math.max(fx.zoomBlur, 0.16f * bell);
-                fx.aberration = Math.max(fx.aberration, 0.08f * bell);
+                float entryFlash = t < 5.0f ? (1.0f - t / 5.0f) : 0.0f;
+                fx.zoomBlur = Math.max(fx.zoomBlur, 0.18f * bell);
+                fx.bloom = Math.max(fx.bloom, 0.24f * entryFlash);
+                fx.aberration = Math.max(fx.aberration, 0.09f * bell);
+                fx.vignette = Math.max(fx.vignette, 0.22f * (1.0f - u * 0.4f));
             }
         }
     }
@@ -246,6 +251,7 @@ public final class ClientLaunchCutscene {
                 lastStreamTarget = false;
                 exitGraceTicks = 0;
                 suppressExternalCutscenesUntilMs = 0L;
+                suppressPostAftermathUntilMs = 0L;
                 suppressCastPoseUntilMs = System.currentTimeMillis() + 6500L;
                 trimmedCutsceneRef = new WeakReference<>(null);
                 trimmedMinShotIdx = 0;
@@ -309,10 +315,23 @@ public final class ClientLaunchCutscene {
                 aftermathQueued = true;
             }
             case END -> {
-                boolean returnToDesk = phase != Phase.IDLE && startedFromDesk && consolePos != null
+                if (phase == Phase.AFTERMATH) {
+                    // Let our unified 16-tick monitor pullback finish smoothly to seatedEye!
+                    return;
+                }
+                boolean nearConsole = startedFromDesk && consolePos != null
                         && mc.player != null
                         && mc.player.distanceToSqr(consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) <= 64.0;
-                endLocalCutscene(false, returnToDesk);
+                if (phase == Phase.STRIKE_LIVE && nearConsole) {
+                    // Unify ALL TSS & Addon skills (including Gravitia / watchdog completions) through the
+                    // exact same AFTERMATH monitor pullback -> seamless seated desk handoff.
+                    startAftermathCutscene(mc);
+                    return;
+                }
+                if (phase != Phase.IDLE) {
+                    beginSmoothExitFromLiveCamera(mc);
+                }
+                endLocalCutscene(false, false);
             }
         }
     }
@@ -357,6 +376,15 @@ public final class ClientLaunchCutscene {
                     boolean returnToDesk = startedFromDesk && mc.player.distanceToSqr(
                             consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) <= 64.0;
                     BlockPos exitConsole = consolePos;
+                    if (returnToDesk) {
+                        HubBasisAnchor anchor = computeConsoleAnchor(mc, exitConsole);
+                        Vec3 seatedEye = ConsoleHubLayout.seatedEye(anchor.hubBasis);
+                        Vec3 seatedLook = ConsoleHubLayout.seatedLookTarget(anchor.hubBasis);
+                        OrbitalConsoleScreen.armSeamlessCutsceneReturn(
+                                exitConsole, seatedEye, seatedLook, (float) ConsoleHubLayout.SEATED_FOV_DEG);
+                    } else {
+                        beginSmoothExitFromLiveCamera(mc);
+                    }
                     endLocalCutscene(true, returnToDesk);
                     ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
                 }
@@ -370,9 +398,69 @@ public final class ClientLaunchCutscene {
         if (phase == Phase.IDLE) {
             return;
         }
+        Minecraft mc = Minecraft.getInstance();
+        beginSmoothExitFromLiveCamera(mc);
         BlockPos exitConsole = consolePos;
         endLocalCutscene(true, false);
         ModNetwork.sendToServer(C2SLaunchCutscenePacket.exit(exitConsole));
+    }
+
+    private static void beginSmoothExitFromLiveCamera(Minecraft mc) {
+        if (mc == null || mc.gameRenderer == null || mc.player == null) {
+            return;
+        }
+        var cam = mc.gameRenderer.getMainCamera();
+        if (cam == null) {
+            return;
+        }
+        Vec3 camPos = cam.getPosition();
+        if (camPos.distanceToSqr(mc.player.getEyePosition()) > 36.0 * 36.0) {
+            // Far orbital/space shot: don't fly 500 blocks through terrain; start smooth settle near console/player
+            if (consolePos != null && !BlockPos.ZERO.equals(consolePos)
+                    && mc.player.distanceToSqr(consolePos.getX() + 0.5, consolePos.getY() + 0.5, consolePos.getZ() + 0.5) <= 64.0) {
+                HubBasisAnchor anchor = computeConsoleAnchor(mc, consolePos);
+                OrbitalConsoleScreen.beginSmoothExitFromPose(
+                        ConsoleHubLayout.seatedEye(anchor.hubBasis),
+                        ConsoleHubLayout.seatedLookTarget(anchor.hubBasis),
+                        (float) ConsoleHubLayout.SEATED_FOV_DEG,
+                        0.0f
+                );
+            }
+            return;
+        }
+        org.joml.Vector3f lv = cam.getLookVector();
+        Vec3 camLook = camPos.add(lv.x(), lv.y(), lv.z()).add(lv.x() * 1.4, lv.y() * 1.4, lv.z() * 1.4);
+        float fov = mc.options != null ? mc.options.fov().get().floatValue() : 66.0f;
+        OrbitalConsoleScreen.beginSmoothExitFromPose(camPos, camLook, fov, CutsceneDirector.roll());
+    }
+
+    /**
+     * Prevents Rimulib's built-in 14-tick trailing FADE_OUT from pulling TSS/Addon cutscenes or our
+     * own AFTERMATH monitor pullback half-way back to the player's standing body behind the console.
+     * That keeps every single TSS & Addon skill exit 100% unified through AFTERMATH -> seatedEye.
+     */
+    public static float overrideCutsceneWeight(Cutscene cutscene, float partial, float originalWeight) {
+        if (cutscene == null || cutscene.skipped || phase == Phase.IDLE) {
+            return originalWeight;
+        }
+        float t = cutscene.time(partial);
+        if (t <= 0.0f) {
+            return originalWeight;
+        }
+        if (phase == Phase.AFTERMATH && cutscene == activeOurCutscene) {
+            // Keep AFTERMATH locked at full camera weight right through seatedEye arrival (no fade back to player eye)
+            float fadeInWeight = cutscene.fadeIn > 0 ? Cutscene.smooth(t / (float) cutscene.fadeIn) : 1.0f;
+            return Math.max(originalWeight, fadeInWeight);
+        }
+        if (phase == Phase.STRIKE_LIVE && startedFromDesk && cutscene != activeOurCutscene) {
+            // Once past fade-in, suppress TSS/Addon trailing FADE_OUT drift toward player eye so
+            // the shot holds steady until our unified AFTERMATH monitor pullback takes over cleanly.
+            float fadeInEnd = Math.max(4.0f, (float) cutscene.fadeIn);
+            if (t >= fadeInEnd && originalWeight < 1.0f && !cutscene.finished()) {
+                return 1.0f;
+            }
+        }
+        return originalWeight;
     }
 
     private static void endLocalCutscene(boolean clearDirector, boolean reopenDesk) {
@@ -391,6 +479,7 @@ public final class ClientLaunchCutscene {
         hasArmSnapshot = false;
         if (wasActive) {
             suppressCastPoseUntilMs = System.currentTimeMillis() + 1500L;
+            suppressPostAftermathUntilMs = System.currentTimeMillis() + 1200L;
         }
 
         if (clearDirector || CutsceneDirector.active()) {
@@ -448,8 +537,9 @@ public final class ClientLaunchCutscene {
             }
         }
 
-        // Pull back immediately (~0.15s debounce) once TSS's own cutscene ends, without waiting on lingering entities
-        boolean clientDetectedTssFinished = sawTssCutscene && !tssPlaying && tssCutsceneEndedTicks >= 3;
+        // Wait 5 ticks of quiet after TSS/Addon cutscene ends so multi-part TSS films finish cleanly
+        boolean tssStablyEnded = !tssPlaying && (!sawTssCutscene || tssCutsceneEndedTicks >= 5);
+        boolean clientDetectedTssFinished = sawTssCutscene && !tssPlaying && tssCutsceneEndedTicks >= 5;
         int hardLimit = LaunchCutsceneManager.computeStrikeLiveHardLimitTicks(estStrikeTicks, isGravitiaLaunch);
         if (phaseTicks > hardLimit + 40) {
             ControlYourStar.LOGGER.warn("Client launch STRIKE_LIVE exceeded hard limit ({} ticks, gravitia={}) for console {}; exiting cutscene",
@@ -461,7 +551,7 @@ public final class ClientLaunchCutscene {
         }
         boolean timedOutWithoutTss = !tssPlaying
                 && LaunchCutsceneManager.isClientStrikeLiveTimedOut(phaseTicks, estStrikeTicks, isGravitiaLaunch);
-        if ((aftermathQueued && !tssPlaying) || clientDetectedTssFinished || timedOutWithoutTss) {
+        if ((aftermathQueued && tssStablyEnded) || clientDetectedTssFinished || timedOutWithoutTss) {
             ModNetwork.sendToServer(C2SLaunchCutscenePacket.startAftermath(consolePos));
             startAftermathCutscene(mc);
         }
@@ -496,8 +586,12 @@ public final class ClientLaunchCutscene {
         if (cutscene == null) {
             return false;
         }
+        boolean isOurs = cutscene == activeOurCutscene;
+        if (!isOurs && (phase == Phase.AFTERMATH || System.currentTimeMillis() < suppressPostAftermathUntilMs)) {
+            return true;
+        }
         return LaunchCutsceneManager.shouldSuppressExternalCutscene(
-                cutscene == activeOurCutscene,
+                isOurs,
                 ClientRimulibIntegration.isConsoleCutscenesEnabled(),
                 OrbitalConsoleScreen.isScreenOpen(),
                 System.currentTimeMillis() < suppressExternalCutscenesUntilMs
@@ -806,7 +900,7 @@ public final class ClientLaunchCutscene {
                         List.of(pullBackFromMonitor))
                 .always()
                 .hardCut()
-                .priority(-5)
+                .priority(10)
                 .hint(ClientRimulibIntegration.filmSkipHintLabel("Console"));
         aftermath.fadeIn = 2;
         activeOurCutscene = aftermath;
@@ -839,7 +933,7 @@ public final class ClientLaunchCutscene {
         if (phaseTicks == 17) {
             boolean isGrav = SupercomputerAnimState.isActiveLaunchGravitia();
             SupercomputerAnimState.triggerLaunchShockwave(consolePos, isGrav);
-            TssSounds.playLocal(mc.level, consolePos.getX() + 0.5, consolePos.getY() + 1.0, consolePos.getZ() + 0.5, TssSounds.launchPress(), net.minecraft.sounds.SoundSource.BLOCKS, 1.0f, isGrav ? 0.88f : 1.0f);
+            ClientTssAudio.playEffectAt(consolePos, TssSounds.launchPress(), 1.0f, isGrav ? 0.88f : 1.0f);
         }
         HubBasisAnchor anchor = computeConsoleAnchor(mc, consolePos);
         if (phaseTicks >= 16 && phaseTicks <= 24) {
