@@ -1,6 +1,7 @@
 package com.lvs.controlyourstar;
 
 import com.lvs.controlyourstar.cutscene.LaunchCutsceneManager;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,5 +61,27 @@ class LaunchCutsceneMathTest {
 
         // Outside the console and outside silent-launch window, do not interfere with unrelated cutscenes
         assertFalse(LaunchCutsceneManager.shouldSuppressExternalCutscene(false, false, false, false));
+    }
+
+    @Test
+    void scalesSessionWatchdogForLongAddonStrikes() {
+        assertEquals(LaunchCutsceneManager.SESSION_MAX_TOTAL_TICKS,
+                LaunchCutsceneManager.computeSessionWatchdogTicks(120, false));
+        assertTrue(LaunchCutsceneManager.computeSessionWatchdogTicks(533, false) >= 533 + 180,
+                "533-tick Solar Flare must exceed 600-tick base watchdog");
+        assertTrue(LaunchCutsceneManager.computeSessionWatchdogTicks(653, false) >= 653 + 180,
+                "653-tick Stellar Convergence must exceed 600-tick base watchdog");
+        assertEquals(LaunchCutsceneManager.GRAVITIA_SESSION_MAX_TOTAL_TICKS,
+                LaunchCutsceneManager.computeSessionWatchdogTicks(533, true));
+    }
+
+    @Test
+    void distinguishesExternalClockDrivenAddonCutscenesFromParameterizedShots() {
+        Vec3 pos = new Vec3(10.0, 65.0, 20.0);
+        assertTrue(LaunchCutsceneManager.isExternalClockDrivenShot(pos, 45.0f, -10.0f, pos, 45.0f, -10.0f),
+                "Identical pose at u=0.25 and u=0.75 indicates FilmApi.time()-driven addon cutscene");
+        assertFalse(LaunchCutsceneManager.isExternalClockDrivenShot(
+                pos, 45.0f, -10.0f, pos.add(0.5, 0.0, 0.0), 45.0f, -10.0f),
+                "Varying pose across u indicates standard parameterized shot");
     }
 }

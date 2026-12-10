@@ -23,7 +23,10 @@ public final class CinematicCompat {
     }
 
     public static boolean isLoaded() {
-        return ModList.get().isLoaded("cinematic");
+        // Control Your Star permanently uses its built-in standalone interaction rig & camera glides
+        // so desk re-entry, SAT CAM return, and hand animations work identically with or without
+        // Cinematic Interactions installed.
+        return false;
     }
 
     public static void registerCommon() {

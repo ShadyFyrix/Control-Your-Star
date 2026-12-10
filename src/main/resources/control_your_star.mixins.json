@@ -6,6 +6,7 @@
   "refmap": "control_your_star.refmap.json",
   "mixins": [
     "StrikeTargetMixin",
+    "AimApiTargetMixin",
     "RemoteHoldMixin",
     "CarvingMixin",
     "ChunkMapMixin",

@@ -78,4 +78,32 @@ class ConsoleHandRigTest {
         assertEquals(0.0, mappedOuterRight.y, 1.0e-4);
         assertEquals(0.0, mappedOuterRight.z, 1.0e-4);
     }
+
+    @Test
+    void continuousCameraShoulderStaysBelowEyeAndMonotonicTowardHand() {
+        ConsoleHubLayout.ConsoleBasis basis = ConsoleHubLayout.computeBasis(BlockPos.ZERO, Direction.NORTH);
+        Vec3 camEye = ConsoleHubLayout.seatedEye(basis).add(basis.forwardVec().scale(0.10)).add(0.0, 0.25, 0.0);
+        Vec3 camLook = ConsoleHubLayout.seatedLookTarget(basis).add(0.0, 0.03, 0.0);
+        Vec3 camFwd = camLook.subtract(camEye).normalize();
+        Vec3 camRight = camFwd.cross(new Vec3(0.0, 1.0, 0.0)).normalize();
+        Vec3 camUp = camRight.cross(camFwd).normalize();
+
+        Vec3 rShoulder = ConsoleHandRig.computeCameraShoulder(camEye, camFwd, camRight, camUp, true);
+        Vec3 hand = basis.worldPoint(ConsoleHubLayout.LAUNCH_U, ConsoleHubLayout.LAUNCH_V, ConsoleHubLayout.DECK_Y + 0.06);
+        Vec3 forearmStart = ConsoleHandRig.computeForearmStart(rShoulder, hand, camFwd);
+
+        assertTrue(rShoulder.y < camEye.y - 0.25, "Shoulder must sit below camera eye");
+        assertTrue(rShoulder.y > forearmStart.y && forearmStart.y > hand.y,
+                "Arm segments must descend monotonically from shoulder -> forearmStart -> hand with zero upward tent");
+        assertEquals(ConsoleHandRig.ARM_LENGTH, hand.distanceTo(forearmStart), 1.0e-4,
+                "Forearm segment must preserve exact 1:1 uniform scale");
+
+        ConsoleHandRig.beginEnter(BlockPos.ZERO);
+        ConsoleHandRig.beginExit(BlockPos.ZERO);
+        ConsoleHandRig.HandPose exitPose = ConsoleHandRig.stepAndComputePose(
+                BlockPos.ZERO, basis, Vec3.ZERO, camEye, camLook, 59.0f, 16.0f / 9.0f);
+        assertTrue(exitPose != null && exitPose.visibility() > 0.5f,
+                "Hands must remain visible as they retract at start of EXIT glide");
+        ConsoleHandRig.cancel();
+    }
 }
