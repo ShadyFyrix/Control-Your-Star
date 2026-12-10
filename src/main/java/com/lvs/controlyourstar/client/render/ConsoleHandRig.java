@@ -105,6 +105,8 @@ public final class ConsoleHandRig {
     private static volatile Phase phase = Phase.IDLE;
     private static long phaseStartMs = 0L;
     private static long lastStepNs = 0L;
+    private static volatile boolean enterWalkUpMode = false;
+    private static volatile float syncedEnterRaw = -1.0f;
 
     // Live hover & POV context fed by OrbitalConsoleScreen
     private static boolean hoverValid = false;
@@ -136,6 +138,10 @@ public final class ConsoleHandRig {
     }
 
     public static void beginEnter(BlockPos pos) {
+        beginEnter(pos, false);
+    }
+
+    public static void beginEnter(BlockPos pos, boolean walkUpApproach) {
         if (pos == null) {
             return;
         }
@@ -143,6 +149,8 @@ public final class ConsoleHandRig {
         phase = Phase.ENTER;
         phaseStartMs = System.currentTimeMillis();
         lastStepNs = System.nanoTime();
+        enterWalkUpMode = walkUpApproach;
+        syncedEnterRaw = 0.0f;
         hoverValid = false;
         screenZoomWeight = 0.0f;
         rightGesture = GestureKind.NONE;
@@ -151,6 +159,30 @@ public final class ConsoleHandRig {
         leftSpring.snap(LEFT_HIDDEN);
         reachLeanU = 0.0;
         reachLeanV = 0.0;
+    }
+
+    public static void syncEnterProgress(BlockPos pos, float introRaw, boolean walkUpApproach) {
+        if (pos == null || activePos == null || !activePos.equals(pos)) {
+            return;
+        }
+        enterWalkUpMode = walkUpApproach;
+        syncedEnterRaw = Mth.clamp(introRaw, 0.0f, 1.0f);
+    }
+
+    /**
+     * Maps normalized camera approach progress {@code introRaw} [0..1] to hand-raise progress [0..1].
+     * During a distant walk-up approach, hands stay hidden off-screen until the player arrives at
+     * the console mat ({@code introRaw >= 0.62}), preventing stretched mid-air arms from far away.
+     */
+    public static float computeEnterHandProgress(float introRaw, boolean walkUpApproach) {
+        float clamped = Mth.clamp(introRaw, 0.0f, 1.0f);
+        if (!walkUpApproach) {
+            return clamped;
+        }
+        if (clamped < 0.62f) {
+            return 0.0f;
+        }
+        return Mth.clamp((clamped - 0.62f) / 0.38f, 0.0f, 1.0f);
     }
 
     public static void beginExit(BlockPos pos) {
@@ -285,19 +317,29 @@ public final class ConsoleHandRig {
         double lOmega = 16.5;
 
         if (phase == Phase.ENTER) {
-            double raw = (nowMs - phaseStartMs) / ENTER_MS;
-            if (raw >= 1.0) {
+            double rawCam = syncedEnterRaw >= 0.0f
+                    ? syncedEnterRaw
+                    : ((nowMs - phaseStartMs) / ENTER_MS);
+            float handProg = computeEnterHandProgress((float) rawCam, enterWalkUpMode);
+            if (rawCam >= 1.0) {
                 phase = Phase.ACTIVE;
+                syncedEnterRaw = -1.0f;
             }
-            double er = smoother(Mth.clamp(raw / 0.92, 0.0, 1.0));
-            double el = smoother(Mth.clamp((raw - 0.08) / 0.92, 0.0, 1.0));
+            if (handProg <= 0.001f) {
+                // Player is still walking up to the console mat: keep hands completely off-screen
+                rightSpring.snap(RIGHT_HIDDEN);
+                leftSpring.snap(LEFT_HIDDEN);
+                return null;
+            }
+            double er = smoother(Mth.clamp(handProg / 0.92, 0.0, 1.0));
+            double el = smoother(Mth.clamp((handProg - 0.08) / 0.92, 0.0, 1.0));
             double arcR = Math.sin(er * Math.PI) * 0.085;
             double arcL = Math.sin(el * Math.PI) * 0.075;
             rGoal = RIGHT_HIDDEN.lerp(RIGHT_REST, er).add(0.0, 0.0, arcR);
             lGoal = LEFT_HIDDEN.lerp(LEFT_REST, el).add(0.0, 0.0, arcL);
             rOmega = 18.5;
             lOmega = 18.5;
-            vis = (float) smoother(Mth.clamp(raw * 2.2, 0.0, 1.0));
+            vis = (float) smoother(Mth.clamp(handProg * 2.1, 0.0, 1.0));
         } else if (phase == Phase.EXIT) {
             double raw = (nowMs - phaseStartMs) / EXIT_MS;
             if (raw >= 1.0) {

@@ -31,12 +31,14 @@ public abstract class OrbitalCameraMixin {
         if (ClientLaunchCutscene.isPressPhaseActive()) {
             this.detached = true;
         } else if (Minecraft.getInstance().options.getCameraType().isFirstPerson()
-                && (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive())
+                && (OrbitalConsoleScreen.isScreenOpen()
+                || OrbitalConsoleScreen.isExitGlideActive()
+                || OrbitalConsoleScreen.isSeamlessReturnPending())
                 && !ClientLaunchCutscene.isActive()
                 && !ClientSatelliteCamera.isActive()
                 && !CutsceneDirector.active()) {
-            // Keep first-person camera non-detached during seated console & exit glide so
-            // LocalPlayer's 3rd-person body and held Stellar Remote never clip through the cockpit view.
+            // Keep first-person camera non-detached during seated console, exit glide, and
+            // cutscene-to-desk handoff so LocalPlayer's 3rd-person body never clips the view.
             this.detached = false;
         }
         if (!ClientSatelliteCamera.isActive()) {
