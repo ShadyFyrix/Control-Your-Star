@@ -61,7 +61,8 @@ public final class ClientRimulibIntegration {
         FilmApi.hideHand(() -> ClientLaunchCutscene.isActive()
                 || ClientSatelliteCamera.isActive()
                 || OrbitalConsoleScreen.isScreenOpen()
-                || OrbitalConsoleScreen.isExitGlideActive());
+                || OrbitalConsoleScreen.isExitGlideActive()
+                || OrbitalConsoleScreen.isSeamlessReturnPending());
     }
 
     public static void initClientSetup() {
@@ -93,10 +94,7 @@ public final class ClientRimulibIntegration {
         NetClientApi.receive(S2CWardAlertPacket.PACKET, (payload, ctx) -> {
             wardAlertUntilMs = System.currentTimeMillis() + 4500L;
             ClientConsoleState.showFeedback(false, Component.translatable("message.control_your_star.ward_triggered"));
-            Minecraft mc = Minecraft.getInstance();
-            if (mc != null) {
-                net.minecraft.sounds.SoundEvent sfx = TssSounds.error(); if (sfx != null) mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(sfx, 0.92f, 0.85f));
-            }
+            ClientTssAudio.playUi(TssSounds.error(), 0.85f, 0.92f);
         });
 
         FX_STAGE.add(frame -> {
