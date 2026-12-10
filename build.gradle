@@ -103,3 +103,10 @@ tasks.named('jar', Jar).configure {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+
+// Merge resources and compiled classes into the same output directory (required by Forge 1.21.1+ MDK for runClient)
+sourceSets.each {
+    def dir = layout.buildDirectory.dir("sourcesSets/$it.name")
+    it.output.resourcesDir = dir.get().asFile
+    it.java.destinationDirectory.set(dir)
+}
