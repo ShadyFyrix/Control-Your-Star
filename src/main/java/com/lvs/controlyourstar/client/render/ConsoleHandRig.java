@@ -48,9 +48,9 @@ public final class ConsoleHandRig {
         EXIT
     }
 
-    /** Uniform Minecraft ModelPart scale for crisp, slender first-person arms (~14cm wide, 42cm long). */
-    public static final float ARM_SCALE = 0.56f;
-    /** Exact world length of a 12-pixel vanilla arm at ARM_SCALE (12/16 * 0.56 = 0.42m). */
+    /** Uniform Minecraft ModelPart scale for crisp, slender first-person arms (~13.5cm wide, 40.5cm forearm). */
+    public static final float ARM_SCALE = 0.54f;
+    /** Exact world length of a 12-pixel vanilla arm at ARM_SCALE (12/16 * 0.54 = 0.405m). */
     public static final double ARM_LENGTH = (12.0 / 16.0) * ARM_SCALE;
 
     private static final double ENTER_MS = 520.0;
@@ -124,6 +124,10 @@ public final class ConsoleHandRig {
     private static long leftGestureStartMs = 0L;
     private static Vec3 leftGestureTarget = LEFT_REST;
 
+    // Exit-phase starting positions in console-local (u, v, y) captured when exiting the table
+    private static Vec3 exitStartRightLocal = RIGHT_REST;
+    private static Vec3 exitStartLeftLocal = LEFT_REST;
+
     // Smoothed camera reach lean feedback (u, v)
     private static double reachLeanU = 0.0;
     private static double reachLeanV = 0.0;
@@ -158,6 +162,8 @@ public final class ConsoleHandRig {
         hoverValid = false;
         rightGesture = GestureKind.NONE;
         leftGesture = GestureKind.NONE;
+        exitStartRightLocal = rightSpring.vec();
+        exitStartLeftLocal = leftSpring.vec();
     }
 
     public static void cancel() {
@@ -298,13 +304,12 @@ public final class ConsoleHandRig {
                 cancel();
                 return null;
             }
-            double e = smoother(raw);
-            double arc = Math.sin(e * Math.PI) * 0.035;
-            rGoal = RIGHT_REST.lerp(RIGHT_HIDDEN, e).add(0.0, 0.0, arc);
-            lGoal = LEFT_REST.lerp(LEFT_HIDDEN, e).add(0.0, 0.0, arc);
-            rOmega = 19.0;
-            lOmega = 19.0;
-            vis = (float) (1.0 - smoother(Mth.clamp((raw - 0.45) / 0.55, 0.0, 1.0)));
+            // During exit glide, hands retract visibly off the desk in camera space (handled below)
+            rGoal = exitStartRightLocal;
+            lGoal = exitStartLeftLocal;
+            rOmega = 18.0;
+            lOmega = 18.0;
+            vis = (float) (1.0 - smoother(Mth.clamp((raw - 0.65) / 0.35, 0.0, 1.0)));
         } else {
             double breathR = Math.sin(timeSec * 1.95) * 0.0038;
             double breathL = Math.sin(timeSec * 1.95 + 0.7) * 0.0038;
@@ -385,7 +390,7 @@ public final class ConsoleHandRig {
         Vec3 rHandWorld = basis.worldPoint(rLocal.x, rLocal.y, rLocal.z);
         Vec3 lHandWorld = basis.worldPoint(lLocal.x, lLocal.y, lLocal.z);
 
-        // Anchor sleeve direction directly to the player's REAL torso shoulder (above the desk, never under the floor!)
+        // Anchor sleeve cleanly to the player's REAL off-screen camera shoulder (bottom-left / bottom-right frustum corners)
         Vec3 eye = camEye != null ? camEye : ConsoleHubLayout.seatedEye(basis);
         Vec3 look = camLook != null ? camLook : ConsoleHubLayout.seatedLookTarget(basis);
         Vec3 camFwd = look.subtract(eye);
@@ -400,28 +405,84 @@ public final class ConsoleHandRig {
         } else {
             camRight = camRight.normalize();
         }
-        Vec3 horizFwd = new Vec3(camFwd.x, 0.0, camFwd.z);
-        horizFwd = horizFwd.lengthSqr() < 1.0e-6 ? basis.forwardVec() : horizFwd.normalize();
+        Vec3 camUp = camRight.cross(camFwd);
+        if (camUp.lengthSqr() < 1.0e-6) {
+            camUp = WORLD_UP;
+        } else {
+            camUp = camUp.normalize();
+        }
 
-        Vec3 rRootWorld = computeArmOrigin(eye, horizFwd, camRight, rHandWorld, true);
-        Vec3 lRootWorld = computeArmOrigin(eye, horizFwd, camRight, lHandWorld, false);
+        if (phase == Phase.EXIT) {
+            double raw = Mth.clamp((nowMs - phaseStartMs) / EXIT_MS, 0.0, 1.0);
+            double e = smoother(raw);
+            Vec3 rStartW = basis.worldPoint(exitStartRightLocal.x, exitStartRightLocal.y, exitStartRightLocal.z);
+            Vec3 lStartW = basis.worldPoint(exitStartLeftLocal.x, exitStartLeftLocal.y, exitStartLeftLocal.z);
+            Vec3 rMidW = eye.add(camRight.scale(0.30)).add(camUp.scale(-0.32)).add(camFwd.scale(0.62));
+            Vec3 lMidW = eye.add(camRight.scale(-0.30)).add(camUp.scale(-0.32)).add(camFwd.scale(0.62));
+            Vec3 rEndW = eye.add(camRight.scale(0.36)).add(camUp.scale(-0.68)).add(camFwd.scale(0.28));
+            Vec3 lEndW = eye.add(camRight.scale(-0.36)).add(camUp.scale(-0.68)).add(camFwd.scale(0.28));
+            double oneMinus = 1.0 - e;
+            rHandWorld = rStartW.scale(oneMinus * oneMinus)
+                    .add(rMidW.scale(2.0 * oneMinus * e))
+                    .add(rEndW.scale(e * e));
+            lHandWorld = lStartW.scale(oneMinus * oneMinus)
+                    .add(lMidW.scale(2.0 * oneMinus * e))
+                    .add(lEndW.scale(e * e));
+        }
 
-        Vec3 rShoulder = rRootWorld.subtract(refOrigin);
-        Vec3 lShoulder = lRootWorld.subtract(refOrigin);
+        Vec3 rShoulderWorld = computeCameraShoulder(eye, camFwd, camRight, camUp, true);
+        Vec3 lShoulderWorld = computeCameraShoulder(eye, camFwd, camRight, camUp, false);
+        Vec3 rForearmStartWorld = computeForearmStart(rShoulderWorld, rHandWorld, camFwd);
+        Vec3 lForearmStartWorld = computeForearmStart(lShoulderWorld, lHandWorld, camFwd);
+
+        Vec3 rShoulder = rShoulderWorld.subtract(refOrigin);
+        Vec3 lShoulder = lShoulderWorld.subtract(refOrigin);
+        Vec3 rElbow = rForearmStartWorld.subtract(refOrigin);
+        Vec3 lElbow = lForearmStartWorld.subtract(refOrigin);
         Vec3 rHand = rHandWorld.subtract(refOrigin);
         Vec3 lHand = lHandWorld.subtract(refOrigin);
-        Vec3 rMid = rShoulder.lerp(rHand, 0.5);
-        Vec3 lMid = lShoulder.lerp(lHand, 0.5);
 
-        return new HandPose(rShoulder, rMid, rHand, lShoulder, lMid, lHand, vis);
+        return new HandPose(rShoulder, rElbow, rHand, lShoulder, lElbow, lHand, vis);
     }
 
     /**
-     * Computes the sleeve origin {@link #ARM_LENGTH} meters behind {@code handWorld} along the exact
-     * line back toward the player's real camera shoulder ({@code eye +/- 0.38*right - 0.44*UP + 0.06*fwd}).
-     * Guarantees the arm always descends naturally from above the desk with exact 1:1 Minecraft proportions
-     * and zero giant elbow tents or under-floor clipping.
+     * Computes the operator's off-screen camera-space shoulder anchored just outside the bottom-left / bottom-right
+     * frustum corners so the upper arm sleeve always enters seamlessly from off-screen without floating stumps
+     * or upward elbow tents.
      */
+    static Vec3 computeCameraShoulder(
+            Vec3 eye,
+            Vec3 camFwd,
+            Vec3 camRight,
+            Vec3 camUp,
+            boolean isRight
+    ) {
+        double sideSign = isRight ? 1.0 : -1.0;
+        return eye
+                .add(camRight.scale(sideSign * 0.34))
+                .add(camUp.scale(-0.38))
+                .add(camFwd.scale(-0.10));
+    }
+
+    /**
+     * Computes the crisp 1:1 forearm origin {@link #ARM_LENGTH} meters behind {@code handWorld} along the exact
+     * monotonic straight line toward {@code shoulderWorld}.
+     */
+    static Vec3 computeForearmStart(
+            Vec3 shoulderWorld,
+            Vec3 handWorld,
+            Vec3 camFwd
+    ) {
+        Vec3 toShoulder = shoulderWorld.subtract(handWorld);
+        double dist = toShoulder.length();
+        if (dist < 1.0e-4) {
+            return handWorld.add(camFwd.scale(-ARM_LENGTH)).add(0.0, 0.08, 0.0);
+        }
+        double len = Math.min(ARM_LENGTH, dist);
+        return handWorld.add(toShoulder.scale(len / dist));
+    }
+
+    /** Backward-compatible helper used by unit tests to verify downward shoulder-to-hand orientation. */
     static Vec3 computeArmOrigin(
             Vec3 eye,
             Vec3 horizFwd,
@@ -429,18 +490,8 @@ public final class ConsoleHandRig {
             Vec3 handWorld,
             boolean isRight
     ) {
-        double sideSign = isRight ? 1.0 : -1.0;
-        Vec3 realShoulder = eye
-                .add(camRight.scale(sideSign * 0.38))
-                .add(WORLD_UP.scale(-0.44))
-                .add(horizFwd.scale(0.06));
-        Vec3 toShoulder = realShoulder.subtract(handWorld);
-        double dist = toShoulder.length();
-        if (dist < 1.0e-4) {
-            return handWorld.add(horizFwd.scale(-ARM_LENGTH)).add(0.0, 0.12, 0.0);
-        }
-        double len = Math.min(ARM_LENGTH, dist);
-        return handWorld.add(toShoulder.scale(len / dist));
+        Vec3 shoulder = computeCameraShoulder(eye, horizFwd, camRight, WORLD_UP, isRight);
+        return computeForearmStart(shoulder, handWorld, horizFwd);
     }
 
     private static Vec3 evalGesture(GestureKind kind, long startMs, Vec3 target, long nowMs, boolean isLeft) {

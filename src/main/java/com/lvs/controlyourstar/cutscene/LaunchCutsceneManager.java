@@ -47,7 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class LaunchCutsceneManager {
     public static final int PRESS_DURATION_TICKS = 26;
     public static final int CLIENT_PRESS_TIMEOUT_TICKS = PRESS_DURATION_TICKS + 100;
-    public static final int AFTERMATH_MAX_TICKS = 40;
+    public static final int AFTERMATH_MAX_TICKS = 80;
     public static final int SESSION_MAX_TOTAL_TICKS = 600;
     public static final int GRAVITIA_SESSION_MAX_TOTAL_TICKS = 2400;
 
@@ -56,6 +56,22 @@ public final class LaunchCutsceneManager {
             return false;
         }
         return camPos.distanceToSqr(playerFeet) < 16.0 * 16.0 && (camPos.y - playerFeet.y) < 12.0;
+    }
+
+    /**
+     * Returns true when evaluating a shot at u=0.25 vs u=0.75 yields the exact same position and orientation,
+     * indicating an external-clock / FilmApi.time()-driven addon cutscene whose timeline must not be trimmed.
+     */
+    public static boolean isExternalClockDrivenShot(
+            Vec3 pos0, float yaw0, float pitch0,
+            Vec3 pos1, float yaw1, float pitch1
+    ) {
+        if (pos0 == null || pos1 == null) {
+            return false;
+        }
+        return pos0.distanceToSqr(pos1) < 1.0e-6
+                && Math.abs(yaw0 - yaw1) < 1.0e-4f
+                && Math.abs(pitch0 - pitch1) < 1.0e-4f;
     }
 
     public static boolean shouldSuppressExternalCutscene(
@@ -111,6 +127,7 @@ public final class LaunchCutsceneManager {
         public volatile int totalTicks = 0;
         public volatile int estDurationTicks = 120;
         public volatile boolean streamingTarget = false;
+        public volatile boolean aftermathNotified = false;
         public volatile double focusX;
         public volatile double focusY;
         public volatile double focusZ;
@@ -515,7 +532,7 @@ public final class LaunchCutsceneManager {
 
             session.phaseTicks++;
             session.totalTicks++;
-            if (session.totalTicks >= computeSessionWatchdogTicks(session.isGravitia)) {
+            if (session.totalTicks >= computeSessionWatchdogTicks(session.estDurationTicks, session.isGravitia)) {
                 ControlYourStar.LOGGER.warn("Launch session watchdog expired after {} ticks (phase={}, gravitia={}) for {}; cleaning up",
                         session.totalTicks, session.phase, session.isGravitia, player.getScoreboardName());
                 finish(player, true);
@@ -536,12 +553,24 @@ public final class LaunchCutsceneManager {
                         level.getChunkSource().chunkMap.move(player);
                     }
 
-                    boolean active = TssBridge.isStrikeActive(session.skillIndex, player.getUUID());
+                    boolean trackable = TssBridge.canTrackStrikeActive(session.skillIndex);
+                    boolean active = trackable ? TssBridge.isStrikeActive(session.skillIndex, player.getUUID()) : true;
                     int minGrace = session.isGravitia ? 60 : 25;
                     int maxStrikeTicks = session.isGravitia
                             ? Math.max(2200, session.estDurationTicks + 40)
-                            : Math.max(100, session.estDurationTicks + 25);
-                    if (session.phaseTicks >= minGrace && (!active || session.phaseTicks >= maxStrikeTicks)) {
+                            : Math.max(140, session.estDurationTicks + 60);
+                    if (session.phaseTicks >= minGrace && !active && !session.aftermathNotified) {
+                        // Server strike finished before client film ended: notify client to queue aftermath
+                        // as soon as CutsceneDirector finishes, without prematurely counting AFTERMATH_MAX_TICKS.
+                        session.aftermathNotified = true;
+                        if (!session.isGravitia) {
+                            ServerMapScanner.handleTileRequest(player, session.targetX, session.targetZ, 1, true);
+                        }
+                        ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.aftermath(
+                                session.consolePos, session.targetX, session.targetY, session.targetZ,
+                                session.skillTitle, session.color, session.fromDesk));
+                    }
+                    if (session.phaseTicks >= maxStrikeTicks) {
                         session.phase = Phase.AFTERMATH;
                         session.phaseTicks = 0;
                         if (session.isGravitia) {
@@ -557,12 +586,14 @@ public final class LaunchCutsceneManager {
                             session.focusZ = session.targetZ + 0.5;
                             level.getChunkSource().addTicketWithRadius(ModRegistry.LAUNCH_PRELOAD_TICKET, session.targetChunk, 2);
                             level.getChunkSource().chunkMap.move(player);
-                            // Pre-push fresh 1:1 zoomed crater radar map before pulling out of the console monitor
                             ServerMapScanner.handleTileRequest(player, session.targetX, session.targetZ, 1, true);
                         }
-                        ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.aftermath(
-                                session.consolePos, session.targetX, session.targetY, session.targetZ,
-                                session.skillTitle, session.color, session.fromDesk));
+                        if (!session.aftermathNotified) {
+                            session.aftermathNotified = true;
+                            ModNetwork.sendToPlayer(player, S2CLaunchCutscenePacket.aftermath(
+                                    session.consolePos, session.targetX, session.targetY, session.targetZ,
+                                    session.skillTitle, session.color, session.fromDesk));
+                        }
                     }
                 }
                 case AFTERMATH -> {
@@ -723,7 +754,11 @@ public final class LaunchCutsceneManager {
     // ---- Pure Helpers (tested via JUnit 5) ----
 
     public static int computeSessionWatchdogTicks(boolean isGravitia) {
-        return isGravitia ? GRAVITIA_SESSION_MAX_TOTAL_TICKS : SESSION_MAX_TOTAL_TICKS;
+        return computeSessionWatchdogTicks(0, isGravitia);
+    }
+
+    public static int computeSessionWatchdogTicks(int estDurationTicks, boolean isGravitia) {
+        return isGravitia ? GRAVITIA_SESSION_MAX_TOTAL_TICKS : Math.max(SESSION_MAX_TOTAL_TICKS, estDurationTicks + 180);
     }
 
     public static int computeStrikeLiveHardLimitTicks(int estimatedTicks, boolean isGravitia) {

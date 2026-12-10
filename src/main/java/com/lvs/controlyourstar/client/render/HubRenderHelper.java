@@ -1342,6 +1342,8 @@ public final class HubRenderHelper {
     private static final class ArmModelSet {
         final ModelPart fullSkin;
         final ModelPart fullSleeve;
+        final ModelPart upperSkin;
+        final ModelPart upperSleeve;
 
         ArmModelSet(boolean isRight, boolean slim) {
             float w = slim ? 3.0f : 4.0f;
@@ -1350,16 +1352,18 @@ public final class HubRenderHelper {
             int skinV = isRight ? 16 : 48;
             int slvU = isRight ? 40 : 48;
             int slvV = isRight ? 32 : 48;
-            this.fullSkin = bakeFullArm(skinU, skinV, hx, w, CubeDeformation.NONE);
-            this.fullSleeve = bakeFullArm(slvU, slvV, hx, w, new CubeDeformation(0.25f));
+            this.fullSkin = bakeArmBox(skinU, skinV, hx, w, 12.0f, CubeDeformation.NONE);
+            this.fullSleeve = bakeArmBox(slvU, slvV, hx, w, 12.0f, new CubeDeformation(0.25f));
+            this.upperSkin = bakeArmBox(skinU, skinV, hx, w, 6.0f, CubeDeformation.NONE);
+            this.upperSleeve = bakeArmBox(slvU, slvV, hx, w, 6.0f, new CubeDeformation(0.24f));
         }
 
-        private static ModelPart bakeFullArm(int u, int v, float hx, float w, CubeDeformation deform) {
+        private static ModelPart bakeArmBox(int u, int v, float hx, float w, float h, CubeDeformation deform) {
             MeshDefinition mesh = new MeshDefinition();
             PartDefinition root = mesh.getRoot();
             CubeListBuilder cubes = CubeListBuilder.create()
                     .texOffs(u, v)
-                    .addBox(hx, 0.0f, -2.0f, w, 12.0f, 4.0f, deform);
+                    .addBox(hx, 0.0f, -2.0f, w, h, 4.0f, deform);
             root.addOrReplaceChild("arm", cubes, PartPose.ZERO);
             return LayerDefinition.create(mesh, 64, 64).bakeRoot().getChild("arm");
         }
@@ -1411,8 +1415,31 @@ public final class HubRenderHelper {
         float alpha = Mth.clamp(pose.visibility(), 0.0f, 1.0f);
         int armLight = 0x00F000F0;
 
-        renderFullModelArm(poseStack, buffer, skinTex, basis, pose.rightShoulder(), pose.rightHand(), true, slim, ConsoleHandRig.ARM_SCALE, armLight, alpha);
-        renderFullModelArm(poseStack, buffer, skinTex, basis, pose.leftShoulder(), pose.leftHand(), false, slim, ConsoleHandRig.ARM_SCALE, armLight, alpha);
+        renderContinuousPlayerArm(poseStack, buffer, skinTex, basis, pose.rightShoulder(), pose.rightElbow(), pose.rightHand(), true, slim, ConsoleHandRig.ARM_SCALE, armLight, alpha);
+        renderContinuousPlayerArm(poseStack, buffer, skinTex, basis, pose.leftShoulder(), pose.leftElbow(), pose.leftHand(), false, slim, ConsoleHandRig.ARM_SCALE, armLight, alpha);
+    }
+
+    private static void renderContinuousPlayerArm(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            Identifier skinTex,
+            ConsoleBasis basis,
+            Vec3 shoulder,
+            Vec3 forearmStart,
+            Vec3 hand,
+            boolean isRight,
+            boolean slim,
+            float armScale,
+            int armLight,
+            float alpha
+    ) {
+        // Render continuous upper-arm sleeve from off-screen camera shoulder into the forearm root
+        // so the player's arm never displays a severed floating shoulder cap inside the viewport.
+        if (shoulder != null && forearmStart != null && shoulder.distanceToSqr(forearmStart) > 0.0009) {
+            Vec3 upperEnd = forearmStart.lerp(hand, 0.08);
+            renderArmSegment(poseStack, buffer, skinTex, basis, shoulder, upperEnd, isRight, slim, armScale * 0.99f, armLight, alpha, true);
+        }
+        renderArmSegment(poseStack, buffer, skinTex, basis, forearmStart, hand, isRight, slim, armScale, armLight, alpha, false);
     }
 
     private static void renderFullModelArm(
@@ -1427,6 +1454,23 @@ public final class HubRenderHelper {
             float armScale,
             int armLight,
             float alpha
+    ) {
+        renderArmSegment(poseStack, buffer, skinTex, basis, start, end, isRight, slim, armScale, armLight, alpha, false);
+    }
+
+    private static void renderArmSegment(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            Identifier skinTex,
+            ConsoleBasis basis,
+            Vec3 start,
+            Vec3 end,
+            boolean isRight,
+            boolean slim,
+            float armScale,
+            int armLight,
+            float alpha,
+            boolean upperOnly
     ) {
         Vec3 axis = end.subtract(start);
         double len = axis.length();
@@ -1452,7 +1496,8 @@ public final class HubRenderHelper {
                 (float) colZ.x, (float) colZ.y, (float) colZ.z
         );
         Quaternionf quat = new Quaternionf().setFromNormalized(rotMat);
-        float yScale = (float) (len / (12.0 / 16.0));
+        float boxBlocks = upperOnly ? (6.0f / 16.0f) : (12.0f / 16.0f);
+        float yScale = (float) (len / boxBlocks);
 
         ArmModelSet models = getArmModelSet(isRight, slim);
         RenderType skinType = alpha >= 0.99f
@@ -1465,9 +1510,11 @@ public final class HubRenderHelper {
         poseStack.mulPose(quat);
         poseStack.scale(armScale, yScale, armScale);
         int argb = (Mth.clamp(Math.round(alpha * 255.0f), 12, 255) << 24) | 0xFFFFFF;
-        models.fullSkin.render(poseStack, skinVc, armLight, OverlayTexture.NO_OVERLAY, argb);
+        ModelPart skinPart = upperOnly ? models.upperSkin : models.fullSkin;
+        ModelPart sleevePart = upperOnly ? models.upperSleeve : models.fullSleeve;
+        skinPart.render(poseStack, skinVc, armLight, OverlayTexture.NO_OVERLAY, argb);
         VertexConsumer sleeveVc = buffer.getBuffer(RenderTypes.entityTranslucent(skinTex));
-        models.fullSleeve.render(poseStack, sleeveVc, armLight, OverlayTexture.NO_OVERLAY, argb);
+        sleevePart.render(poseStack, sleeveVc, armLight, OverlayTexture.NO_OVERLAY, argb);
         poseStack.popPose();
     }
 

@@ -2,6 +2,8 @@ package com.lvs.controlyourstar.mixin.client;
 
 import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.lvs.controlyourstar.client.cutscene.ClientLaunchCutscene;
+import com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen;
+import cyou.rimuru.rimulib.client.cinematic.CutsceneDirector;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -33,6 +35,14 @@ public abstract class OrbitalCameraMixin {
     ) {
         if (ClientLaunchCutscene.isPressPhaseActive()) {
             this.detached = true;
+        } else if (!detached
+                && (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive())
+                && !ClientLaunchCutscene.isActive()
+                && !ClientSatelliteCamera.isActive()
+                && !CutsceneDirector.active()) {
+            // Keep first-person camera non-detached during seated console & exit glide so
+            // LocalPlayer's 3rd-person body and held Stellar Remote never clip through the cockpit view.
+            this.detached = false;
         }
         if (!ClientSatelliteCamera.isActive()) {
             return;

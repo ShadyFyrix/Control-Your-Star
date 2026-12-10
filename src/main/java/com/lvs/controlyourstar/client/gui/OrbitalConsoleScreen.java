@@ -476,7 +476,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         return switch (p) {
             case TABLE -> b.forwardVec().scale(0.92).add(0.0, 0.42, 0.0);
             case SCREEN -> b.forwardVec().scale(0.28).add(0.0, 0.14, 0.0);
-            default -> b.forwardVec().scale(0.30).add(0.0, 0.28, 0.0);
+            default -> b.forwardVec().scale(0.10).add(0.0, 0.25, 0.0);
         };
     }
 
@@ -492,7 +492,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         return switch (p) {
             case TABLE -> 48.0f;
             case SCREEN -> 50.0f;
-            default -> 56.0f;
+            default -> 59.0f;
         };
     }
 
