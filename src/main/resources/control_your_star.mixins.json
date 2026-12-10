@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "StrikeTargetMixin",
+    "AimApiTargetMixin",
     "RemoteHoldMixin",
     "CarvingMixin",
     "ChunkMapMixin",
