@@ -98,6 +98,11 @@ public class SatelliteCameraScreen extends Screen {
     private long ignoreSyncUntilMs = 0L;
     private long lastSliderPushMs = 0L;
     private long lockFlashUntilMs = 0L;
+    private boolean lmbDownInViewport = false;
+    private boolean lmbDraggedMap = false;
+    private double lmbPressX = 0.0;
+    private double lmbPressY = 0.0;
+    private double dragPlaneY = 64.0;
     private boolean rmbDragging = false;
     private boolean mmbDragging = false;
     private int targetSyncTick = 0;
@@ -685,16 +690,27 @@ public class SatelliteCameraScreen extends Screen {
             if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_D) || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_RIGHT)) panRight += 1.0;
             if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_A) || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_LEFT)) panRight -= 1.0;
             if (panUp != 0.0 || panRight != 0.0) {
-                double altScale = Math.max(0.65, Math.abs(ClientSatelliteCamera.getCamY() - targetY) / 48.0);
-                double panSpeed = 1.45 * altScale / Math.max(0.6, ClientSatelliteCamera.getZoom());
-                ClientSatelliteCamera.panScreen(panRight * panSpeed, panUp * panSpeed);
+                boolean turbo = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_LEFT_SHIFT)
+                        || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_RIGHT_SHIFT);
+                boolean precision = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_LEFT_CONTROL)
+                        || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_RIGHT_CONTROL);
+                double panSpeed = ClientSatelliteCamera.computePanSpeed(
+                        ClientSatelliteCamera.getCamY() - getResolvedTargetY(),
+                        ClientSatelliteCamera.getZoom(),
+                        turbo,
+                        precision
+                );
+                ClientSatelliteCamera.acceleratePan(panRight, panUp, panSpeed);
             }
 
+            boolean rotSlow = InputConstants.isKeyDown(win, GLFW.GLFW_KEY_LEFT_CONTROL)
+                    || InputConstants.isKeyDown(win, GLFW.GLFW_KEY_RIGHT_CONTROL);
+            float yawStep = rotSlow ? 1.8f : 4.5f;
             if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_E)) {
-                ClientSatelliteCamera.rotateYaw(4.5f);
+                ClientSatelliteCamera.rotateYaw(yawStep);
             }
             if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_Q)) {
-                ClientSatelliteCamera.rotateYaw(-4.5f);
+                ClientSatelliteCamera.rotateYaw(-yawStep);
             }
         }
 
@@ -2162,46 +2178,15 @@ public class SatelliteCameraScreen extends Screen {
         }
 
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            RenderedEntityHitbox best = null;
-            double bestDistSq = Double.MAX_VALUE;
-            for (RenderedEntityHitbox hb : entityHitboxes) {
-                double r = Math.max(12.0, hb.halfBox() + 4.0);
-                double ddx = mouseX - hb.sx();
-                double ddy = mouseY - hb.sy();
-                double dsq = ddx * ddx + ddy * ddy;
-                if (Math.abs(ddx) <= r && Math.abs(ddy) <= r && dsq < bestDistSq) {
-                    bestDistSq = dsq;
-                    best = hb;
-                }
-            }
-            if (best != null && minecraft != null && minecraft.level != null) {
-                Entity e = minecraft.level.getEntity(best.entityId());
-                if (e != null) {
-                    this.targetX = e.getBlockX();
-                    this.targetY = e.getBlockY();
-                    this.targetZ = e.getBlockZ();
-                    this.autoY = false;
-                    ClientSatelliteCamera.lockEntity(best.entityId());
-                    this.lockFlashUntilMs = System.currentTimeMillis() + 900L;
-                    pushConsoleState();
-                    return true;
-                }
-            }
-
-            BlockHitResult hit = ClientSatelliteCamera.pickBlockAtScreen(mouseX, mouseY, width, height);
-            if (hit != null) {
-                BlockPos bp = hit.getBlockPos();
-                this.targetX = bp.getX();
-                this.targetY = bp.getY();
-                this.targetZ = bp.getZ();
-                this.autoY = false;
-                ClientSatelliteCamera.unlockEntity();
-                this.lockFlashUntilMs = System.currentTimeMillis() + 900L;
-                pushConsoleState();
-                return true;
-            }
+            lmbDownInViewport = true;
+            lmbDraggedMap = false;
+            lmbPressX = mouseX;
+            lmbPressY = mouseY;
+            dragPlaneY = getResolvedTargetY();
+            return true;
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             rmbDragging = true;
+            dragPlaneY = getResolvedTargetY();
             return true;
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
             mmbDragging = true;
@@ -2210,11 +2195,73 @@ public class SatelliteCameraScreen extends Screen {
         return false;
     }
 
+    private void lockTargetAtScreen(double mouseX, double mouseY) {
+        RenderedEntityHitbox best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        for (RenderedEntityHitbox hb : entityHitboxes) {
+            double r = Math.max(12.0, hb.halfBox() + 4.0);
+            double ddx = mouseX - hb.sx();
+            double ddy = mouseY - hb.sy();
+            double dsq = ddx * ddx + ddy * ddy;
+            if (Math.abs(ddx) <= r && Math.abs(ddy) <= r && dsq < bestDistSq) {
+                bestDistSq = dsq;
+                best = hb;
+            }
+        }
+        if (best != null && minecraft != null && minecraft.level != null) {
+            Entity e = minecraft.level.getEntity(best.entityId());
+            if (e != null) {
+                this.targetX = e.getBlockX();
+                this.targetY = e.getBlockY();
+                this.targetZ = e.getBlockZ();
+                this.autoY = false;
+                ClientSatelliteCamera.lockEntity(best.entityId());
+                this.lockFlashUntilMs = System.currentTimeMillis() + 900L;
+                pushConsoleState();
+                return;
+            }
+        }
+
+        BlockHitResult hit = ClientSatelliteCamera.pickBlockAtScreen(mouseX, mouseY, width, height);
+        if (hit != null) {
+            BlockPos bp = hit.getBlockPos();
+            this.targetX = bp.getX();
+            this.targetY = bp.getY();
+            this.targetZ = bp.getZ();
+            this.autoY = false;
+            ClientSatelliteCamera.unlockEntity();
+            this.lockFlashUntilMs = System.currentTimeMillis() + 900L;
+            pushConsoleState();
+        }
+    }
+
+    private void dragMapByScreenDelta(double mouseX, double mouseY, double dragX, double dragY) {
+        Vec3 prevPt = ClientSatelliteCamera.pickGroundPointAtScreen(mouseX - dragX, mouseY - dragY, width, height, dragPlaneY);
+        Vec3 curPt = ClientSatelliteCamera.pickGroundPointAtScreen(mouseX, mouseY, width, height, dragPlaneY);
+        if (prevPt != null && curPt != null && prevPt.distanceToSqr(curPt) < 120.0 * 120.0) {
+            ClientSatelliteCamera.applyWorldDragDelta(prevPt.x - curPt.x, prevPt.z - curPt.z);
+            return;
+        }
+        double alt = Math.max(16.0, Math.abs(ClientSatelliteCamera.getCamY() - dragPlaneY));
+        double scale = (alt * 1.15) / (Math.max(200.0, height) * Math.max(0.55, ClientSatelliteCamera.getZoom()));
+        ClientSatelliteCamera.panScreen(-dragX * scale, dragY * scale);
+    }
+
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && activeRightSlider >= 0) {
-            activeRightSlider = -1;
-            pushConsoleState();
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (activeRightSlider >= 0) {
+                activeRightSlider = -1;
+                pushConsoleState();
+            }
+            if (lmbDownInViewport) {
+                boolean wasDrag = lmbDraggedMap;
+                lmbDownInViewport = false;
+                lmbDraggedMap = false;
+                if (!wasDrag) {
+                    lockTargetAtScreen(mouseX, mouseY);
+                }
+            }
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             rmbDragging = false;
@@ -2236,10 +2283,17 @@ public class SatelliteCameraScreen extends Screen {
             }
             return true;
         }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && lmbDownInViewport) {
+            if (!lmbDraggedMap && Math.hypot(mouseX - lmbPressX, mouseY - lmbPressY) >= 5.0) {
+                lmbDraggedMap = true;
+            }
+            if (lmbDraggedMap) {
+                dragMapByScreenDelta(mouseX, mouseY, dragX, dragY);
+            }
+            return true;
+        }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && rmbDragging) {
-            double alt = Math.max(16.0, Math.abs(ClientSatelliteCamera.getCamY() - targetY));
-            double scale = (alt * 1.15) / Math.max(200.0, height);
-            ClientSatelliteCamera.panScreen(-dragX * scale, dragY * scale);
+            dragMapByScreenDelta(mouseX, mouseY, dragX, dragY);
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE && mmbDragging) {
@@ -2268,7 +2322,15 @@ public class SatelliteCameraScreen extends Screen {
                 return true;
             }
         }
-        ClientSatelliteCamera.adjustAltitude(-delta * 12.0, (float) (delta * 0.12));
+        ClientSatelliteCamera.adjustAltitudeTowardCursor(
+                -delta * 14.0,
+                (float) (delta * 0.14),
+                mouseX,
+                mouseY,
+                width,
+                height,
+                getResolvedTargetY()
+        );
         return true;
     }
 
@@ -2290,6 +2352,24 @@ public class SatelliteCameraScreen extends Screen {
                 return true;
             }
             onClose();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_C) {
+            playUiClick();
+            ClientSatelliteCamera.jumpCameraTo(targetX + 0.5, targetZ + 0.5);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_H) {
+            playUiClick();
+            ClientSatelliteCamera.jumpCameraTo(consolePos.getX() + 0.5, consolePos.getZ() + 0.5);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_EQUAL || keyCode == GLFW.GLFW_KEY_KP_ADD) {
+            ClientSatelliteCamera.adjustAltitude(-14.0, 0.15f);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_MINUS || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) {
+            ClientSatelliteCamera.adjustAltitude(14.0, -0.15f);
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_V) {
