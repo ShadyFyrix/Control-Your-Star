@@ -31,7 +31,7 @@ import cyou.rimuru.rimulib.mc1201.math.Recolor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -96,7 +96,9 @@ public final class ClientLaunchCutscene {
 
     private static boolean hasArmSnapshot = false;
     private static float savedRightX, savedRightY, savedRightZ;
+    private static float savedRightPosX, savedRightPosY, savedRightPosZ;
     private static float savedLeftX, savedLeftY, savedLeftZ;
+    private static float savedLeftPosX, savedLeftPosY, savedLeftPosZ;
 
     private ClientLaunchCutscene() {
     }
@@ -313,7 +315,9 @@ public final class ClientLaunchCutscene {
                 CinematicCompat.dropActiveScene();
                 closeContainerScreenCleanly(mc);
                 if (activeOurCutscene != null) {
-                    CutsceneDirector.clear();
+                    if (!sawExternalDuringPress) {
+                        CutsceneDirector.clear();
+                    }
                     activeOurCutscene = null;
                 }
 
@@ -322,7 +326,10 @@ public final class ClientLaunchCutscene {
                 sawTssCutscene = sawExternalDuringPress || CutsceneDirector.active() || ClientHooks.staged();
                 tssCutsceneEndedTicks = 0;
                 lastStreamTarget = !isGravitiaLaunch;
-                suppressCastPoseUntilMs = System.currentTimeMillis() + (isGravitiaLaunch ? 120_000L : 4500L);
+                suppressCastPoseUntilMs = Math.max(
+                        suppressCastPoseUntilMs,
+                        System.currentTimeMillis() + (isGravitiaLaunch ? 120_000L : Math.max(15_000L, estStrikeTicks * 50L + 4000L))
+                );
             }
             case AFTERMATH -> {
                 if (phase == Phase.IDLE || phase == Phase.AFTERMATH) {
@@ -498,7 +505,7 @@ public final class ClientLaunchCutscene {
         trimmedMinShotIdx = 0;
         hasArmSnapshot = false;
         if (wasActive) {
-            suppressCastPoseUntilMs = System.currentTimeMillis() + 1500L;
+            suppressCastPoseUntilMs = Math.max(suppressCastPoseUntilMs, System.currentTimeMillis() + 3000L);
             suppressPostAftermathUntilMs = System.currentTimeMillis() + 1200L;
         }
 
@@ -595,9 +602,14 @@ public final class ClientLaunchCutscene {
     }
 
     public static void armSilentLaunchSuppression(long durationMs) {
+        long now = System.currentTimeMillis();
         suppressExternalCutscenesUntilMs = Math.max(
                 suppressExternalCutscenesUntilMs,
-                System.currentTimeMillis() + Math.max(0L, durationMs)
+                now + Math.max(0L, durationMs)
+        );
+        suppressCastPoseUntilMs = Math.max(
+                suppressCastPoseUntilMs,
+                now + Math.max(12_000L, durationMs)
         );
         if (!ClientRimulibIntegration.isConsoleCutscenesEnabled() && CutsceneDirector.active()) {
             CutsceneDirector.clear();
@@ -692,29 +704,43 @@ public final class ClientLaunchCutscene {
         return phase != Phase.IDLE || System.currentTimeMillis() < suppressCastPoseUntilMs;
     }
 
-    public static void snapshotArmPose(HumanoidModel<?> model, LivingEntity entity) {
+    public static void snapshotArmPose(PlayerModel<?> model, LivingEntity entity) {
         if (shouldSuppressLocalPlayerCastPose(entity)) {
             savedRightX = model.rightArm.xRot;
             savedRightY = model.rightArm.yRot;
             savedRightZ = model.rightArm.zRot;
+            savedRightPosX = model.rightArm.x;
+            savedRightPosY = model.rightArm.y;
+            savedRightPosZ = model.rightArm.z;
             savedLeftX = model.leftArm.xRot;
             savedLeftY = model.leftArm.yRot;
             savedLeftZ = model.leftArm.zRot;
+            savedLeftPosX = model.leftArm.x;
+            savedLeftPosY = model.leftArm.y;
+            savedLeftPosZ = model.leftArm.z;
             hasArmSnapshot = true;
         } else {
             hasArmSnapshot = false;
         }
     }
 
-    public static void restoreArmPoseIfSuppressed(HumanoidModel<?> model, LivingEntity entity) {
+    public static void restoreArmPoseIfSuppressed(PlayerModel<?> model, LivingEntity entity) {
+        boolean restored = false;
         if (hasArmSnapshot && shouldSuppressLocalPlayerCastPose(entity)) {
             model.rightArm.xRot = savedRightX;
             model.rightArm.yRot = savedRightY;
             model.rightArm.zRot = savedRightZ;
+            model.rightArm.x = savedRightPosX;
+            model.rightArm.y = savedRightPosY;
+            model.rightArm.z = savedRightPosZ;
             model.leftArm.xRot = savedLeftX;
             model.leftArm.yRot = savedLeftY;
             model.leftArm.zRot = savedLeftZ;
+            model.leftArm.x = savedLeftPosX;
+            model.leftArm.y = savedLeftPosY;
+            model.leftArm.z = savedLeftPosZ;
             hasArmSnapshot = false;
+            restored = true;
         }
         // Animate the real LocalPlayer:
         // Shot 1 (0..12t): gradually lowers right hand downward in front of camera
@@ -753,8 +779,13 @@ public final class ClientLaunchCutscene {
                 model.leftArm.yRot = 0.22f;
                 model.leftArm.zRot = -0.06f;
                 model.head.xRot = headPitch;
-                model.hat.xRot = headPitch;
+                model.hat.copyFrom(model.head);
+                restored = true;
             }
+        }
+        if (restored) {
+            model.rightSleeve.copyFrom(model.rightArm);
+            model.leftSleeve.copyFrom(model.leftArm);
         }
     }
 

@@ -1839,7 +1839,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         int stage = omegaAuth.stage();
         int secs = omegaAuth.remainingSeconds(now);
         boolean unsealed = stage == OmegaAuthProtocol.STAGE_UNSEALED;
-        int bw = Math.min(372, width - 24);
+        int bw = Math.min(392, width - 20);
         int bh = 46;
         int bx = (width - bw) / 2;
         int by = 10;
@@ -1852,13 +1852,13 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
         String title = switch (stage) {
             case OmegaAuthProtocol.STAGE_PLASMA_OVERCHARGE ->
-                    "OMEGA PROTOCOL [1/2]  ·  CLICK PLASMA CORE (LEFT WING)  (" + secs + "s)";
+                    "OMEGA [1/2] · CLICK PLASMA CORE (LEFT) · " + secs + "s";
             case OmegaAuthProtocol.STAGE_JOG_CALIBRATE ->
-                    "OMEGA PROTOCOL [2/2]  ·  CALIBRATE JOG DIAL (CENTER DECK)  (" + secs + "s)";
+                    "OMEGA [2/2] · CALIBRATE JOG DIAL (CENTER) · " + secs + "s";
             default ->
-                    "OMEGA VAULT UNSEALED  ·  CLICK GRAVITIA CORE TO IGNITE  (" + secs + "s)";
+                    "OMEGA UNSEALED · CLICK GRAVITIA CORE / [SPACE] · " + secs + "s";
         };
-        UiApi.text(g, UiApi.Font.LABEL, title, bx + bw * 0.5f, by + 12.5f, 0.5f, 0.68f,
+        UiApi.text(g, UiApi.Font.LABEL, title, bx + bw * 0.5f, by + 12.5f, 0.5f, 0.60f,
                 unsealed ? 0xFFFCA5A5 : 0xFFE9D5FF);
 
         // 4 visual hardware step pills: ARMED -> PLASMA -> JOG -> IGNITE
@@ -2794,9 +2794,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_SPACE && !inventoryDrawerOpen && !isWalkUpApproaching()) {
-            TssBridge.SkillMetadata sk = ClientConsoleState.findSkillByIndex(selectedSkillIndex);
-            boolean isGrav = sk != null && sk.isGravitia();
-            if (isGrav && omegaAuth.isUnsealed(System.currentTimeMillis())) {
+            if (omegaAuth.isUnsealed(System.currentTimeMillis())) {
+                selectGravitiaSkill();
                 ConsoleHandRig.triggerGesture(consolePos, ConsoleHandRig.GestureKind.SLAM_LAUNCH,
                         ConsoleHubLayout.GRAV_U, ConsoleHubLayout.GRAV_V, ConsoleHubLayout.DECK_Y + 0.05, false);
                 triggerGravitiaLaunch();
@@ -3249,7 +3248,56 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         ModNetwork.sendToServer(new C2SFireStrikePacket(consolePos, confirmGrav, true, cutscenesOn, false));
     }
 
+    private void selectGravitiaSkill() {
+        List<TssBridge.SkillMetadata> skills = ClientConsoleState.getSkills();
+        for (int i = 0; i < skills.size(); i++) {
+            TssBridge.SkillMetadata sm = skills.get(i);
+            if (!sm.isGravitia()) {
+                continue;
+            }
+            if (i < skillScrollOffset) {
+                skillScrollOffset = i;
+            } else if (i >= skillScrollOffset + 6) {
+                skillScrollOffset = Math.max(0, i - 5);
+            }
+            if (selectedSkillIndex == sm.index()) {
+                return;
+            }
+            Skill rimuSkill = SkillApi.byIndex(TssBridge.TSS_NAMESPACE, sm.index());
+            if (rimuSkill != null) {
+                ClientSkills.select(rimuSkill);
+            }
+            selectedSkillIndex = sm.index();
+            Tuning saved = rimuSkill != null ? SkillTuning.of(rimuSkill) : null;
+            if (saved != null) {
+                float maxP = sm.powerEndless() ? Math.max(sm.powerMax(), saved.power()) : sm.powerMax();
+                power = Mth.clamp(saved.power(), sm.powerMin(), maxP);
+                speed = Mth.clamp(saved.speed(), sm.speedMin(), sm.speedMax());
+                beamWidth = sm.hasWidth() ? Mth.clamp(saved.width(), sm.widthMin(), sm.widthMax()) : sm.widthInitial();
+                float[] steps = sm.damageSteps();
+                if (steps != null && steps.length > 0) {
+                    damage = steps[bestDamageStepIndex(sm, saved.damage())];
+                }
+            } else {
+                power = sm.powerInitial();
+                speed = sm.speedInitial();
+                beamWidth = sm.widthInitial();
+                float[] steps = sm.damageSteps();
+                if (steps != null && steps.length > 0) {
+                    damage = steps[Math.min(1, steps.length - 1)];
+                }
+            }
+            if (!sm.erasureAllowed()) {
+                eraseAll = false;
+            }
+            color = ClientRimulibIntegration.resolveSkillColor(sm.index(), sm.color());
+            pushStateToServer();
+            return;
+        }
+    }
+
     private void beginOrRemindOmegaAuth(long now) {
+        selectGravitiaSkill();
         if (!omegaAuth.isActive(now)) {
             omegaAuth.startSequence(now);
             SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.OPEN_GRAVITIA, 14);
@@ -3267,6 +3315,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private void completeOmegaJogStep(long now) {
         OmegaAuthProtocol.StepResult res = omegaAuth.triggerJogCalibrate(now);
         if (res == OmegaAuthProtocol.StepResult.UNSEALED) {
+            selectGravitiaSkill();
             SupercomputerAnimState.triggerHandAction(consolePos, SupercomputerAnimState.HandAction.TURN_JOG, 16);
             SupercomputerAnimState.spawnGravitiaBurst(consolePos);
             playDeskSound(TssSounds.omegaUnseal(), 0.95f, 1.0f);
@@ -3297,6 +3346,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
             beginOrRemindOmegaAuth(now);
             return;
         }
+        selectGravitiaSkill();
         omegaAuth.reset();
         SupercomputerAnimState.setActiveLaunchIsGravitia(true);
         launchPressAnim = 1.0;
