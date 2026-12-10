@@ -21,17 +21,17 @@ public abstract class ClientGameRendererMixin {
     }
 
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
-    private void cys$hideHandDuringSatOrCutscene(float partialTick, boolean sleeping, Matrix4f projection, CallbackInfo ci) {
+    private void cys$hideHandDuringSatOrCutscene(Camera camera, float partialTick, Matrix4f projection, CallbackInfo ci) {
         if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             ci.cancel();
         }
     }
 
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
-    private void cys$applySatCamFov(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Float> cir) {
+    private void cys$applySatCamFov(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Double> cir) {
         if (ClientSatelliteCamera.isActive()) {
-            float fov = cir.getReturnValueF() / Math.max(0.55f, ClientSatelliteCamera.getRenderZoom(partialTick));
-            cir.setReturnValue(Math.max(22.0f, Math.min(92.0f, fov)));
+            double fov = cir.getReturnValueD() / Math.max(0.55f, ClientSatelliteCamera.getRenderZoom(partialTick));
+            cir.setReturnValue(Math.max(22.0, Math.min(92.0, fov)));
         }
     }
 }
