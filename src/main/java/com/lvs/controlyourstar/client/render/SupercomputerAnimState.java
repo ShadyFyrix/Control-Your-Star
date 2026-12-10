@@ -396,10 +396,7 @@ public final class SupercomputerAnimState {
                 e.dockEjectTimer = e.prevDockEjectTimer = 0;
                 triggerHandAction(pos, HandAction.DOCK_INSERT, 22);
                 if (playVoiceAndParticles) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc.level != null) {
-                        TssSounds.playLocal(mc.level, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, TssSounds.dockInsert(), net.minecraft.sounds.SoundSource.BLOCKS, 0.85f, 1.0f);
-                    }
+                    com.lvs.controlyourstar.client.ClientTssAudio.playEffectAt(pos, TssSounds.dockInsert(), 0.85f, 1.0f);
                     spawnDockSparks(pos);
                 }
             } else {
@@ -407,10 +404,7 @@ public final class SupercomputerAnimState {
                 e.dockInsertTimer = e.prevDockInsertTimer = 0;
                 triggerHandAction(pos, HandAction.DOCK_REMOVE, 14);
                 if (playVoiceAndParticles) {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc.level != null) {
-                        TssSounds.playLocal(mc.level, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, TssSounds.dockEject(), net.minecraft.sounds.SoundSource.BLOCKS, 0.85f, 1.0f);
-                    }
+                    com.lvs.controlyourstar.client.ClientTssAudio.playEffectAt(pos, TssSounds.dockEject(), 0.85f, 1.0f);
                 }
             }
         }

@@ -40,6 +40,13 @@ public final class ClientInit implements ClientModInitializer {
             SupercomputerAnimState.clientTick();
         });
 
+        WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((ctx, hit) ->
+                !(OrbitalConsoleScreen.isScreenOpen()
+                        || OrbitalConsoleScreen.isExitGlideActive()
+                        || OrbitalConsoleScreen.isSeamlessReturnPending()
+                        || ClientLaunchCutscene.isActive()
+                        || ClientSatelliteCamera.isActive()));
+
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             if (ClientSatelliteCamera.isActive()) {
                 ClientSatelliteCamera.updateRenderMatrices(
