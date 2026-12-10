@@ -22,7 +22,7 @@ public abstract class ClientGameRendererMixin {
 
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
     private void cys$hideHandDuringSatOrCutscene(float partialTick, boolean sleeping, Matrix4f projection, CallbackInfo ci) {
-        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             ci.cancel();
         }
     }

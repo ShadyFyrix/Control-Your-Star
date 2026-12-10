@@ -2319,7 +2319,7 @@ public class SatelliteCameraScreen extends Screen {
             ClientSatelliteCamera.resetGimbal();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_SPACE && armed) {
+        if (keyCode == GLFW.GLFW_KEY_SPACE) {
             onLaunchPressed();
             return true;
         }
