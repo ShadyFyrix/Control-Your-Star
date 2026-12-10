@@ -67,7 +67,16 @@ class ConsoleMotionTest {
 
         assertEquals(0.0, OrbitalConsoleScreen.computeEnterSettleDip(0.0f), 1.0e-5);
         assertEquals(0.0, OrbitalConsoleScreen.computeEnterSettleDip(0.60f), 1.0e-5);
-        assertTrue(OrbitalConsoleScreen.computeEnterSettleDip(0.84f) < -0.015);
+        assertTrue(OrbitalConsoleScreen.computeEnterSettleDip(0.83f) < -0.025);
         assertEquals(0.0, OrbitalConsoleScreen.computeEnterSettleDip(1.0f), 1.0e-5);
+
+        // Close-range straight-ahead lean-in & gaze nod must be unmistakable mid-entry and zero at boundaries
+        assertEquals(0.0, OrbitalConsoleScreen.computeCloseEnterLeanBack(0.0f), 1.0e-5);
+        assertEquals(0.0, OrbitalConsoleScreen.computeCloseEnterLeanBack(1.0f), 1.0e-5);
+        assertTrue(OrbitalConsoleScreen.computeCloseEnterLeanBack(0.45f) < -0.20);
+
+        assertEquals(0.0, OrbitalConsoleScreen.computeCloseEnterGazeNodY(0.0f), 1.0e-5);
+        assertEquals(0.0, OrbitalConsoleScreen.computeCloseEnterGazeNodY(1.0f), 1.0e-5);
+        assertTrue(OrbitalConsoleScreen.computeCloseEnterGazeNodY(0.42f) < -0.20);
     }
 }
