@@ -1,49 +1,50 @@
 # Control Your Star
 
-**Control Your Star** is an addon for **The Shooting Star** (`shooting_star_demo`) that lets you call in orbital strikes straight from your base.
+**Control Your Star** is a community addon for **The Shooting Star** (`shooting_star_demo`) that lets you call in orbital strikes straight from your base.
 
-Place the **Orbital Command Console**, dock a **Stellar Remote**, pick any spot or player on the live map (or fullscreen **SAT CAM**), adjust your strike settings, and launch directly from the 3D desk.
+Place the **Orbital Command Console**, dock a **Stellar Remote**, pick any coordinate or player on the live map or fullscreen **SAT CAM**, tune your strike parameters, and fire directly from the 3D command desk.
 
 ---
 
-## What It Adds
+## Features
 
-### Orbital Command Console
-A full 3D command desk with three holographic screens and working physical switches:
-- **Left Screen (Arsenal)**: Pick any installed **The Shooting Star** weapon or third-party addon skill, with live cooldown and lock status.
-- **Center Screen (Live Map & 3D Feed)**: 2D heightmap radar and live 3D feed showing real blast radius outlines, active Bulwark Wards, and nearby entities.
-- **Right Screen (Tuning & Targets)**: Adjust Range, Damage, Speed, Beam Width, Beam Color (`#HEX` or presets), toggle options (`BREAK`, `ERASE`, `FILMS`, `CINEMA`, `SAFE FX`, `LOCK`, `CD`), and pick saved waypoints or online players.
-- **Working 3D Desk Hardware**: Motorized sliding Remote Dock, Safety Interlock Lever, guarded Launch button, Jog Dial, Emergency Abort bar, Tactical Keypad, Quantum Plasma Core, and the **SS-06 Gravitia** Black-Hole Singularity Vault.
-- **Camera Views (`POV`)**: Switch between `HUB` (full desk), `TABLE` (switches close-up), and `SCREEN` (holograms close-up).
+### 3D Orbital Command Console
+A hard-surface 3D command station with three holographic screens and working physical controls:
+- **Left Screen (Arsenal)**: Browse all installed **The Shooting Star** weapons and third-party addon skills (such as *SA-Series*, *ST-16 Metal Star*, and *Solar Flare*) with live cooldown and lock status.
+- **Center Screen (Live Map & 3D Feed)**: Live 2D heightmap radar and 3D orbital feed showing real blast radius previews, active Bulwark Wards, and nearby entities.
+- **Right Screen (Tuning & Targets)**: Adjust Range, Damage, Speed, Beam Width, Beam Color (`#HEX` or presets), toggle options (`BREAK`, `ERASE`, `FILMS`, `CINEMA`, `SAFE FX`, `LOCK`, `CD`), and select saved waypoints or online players.
+- **Interactive 3D Desk Hardware**: Motorized sliding Remote Dock, Safety Interlock Lever, guarded Launch button, Main Jog Dial, Emergency Abort bar, Tactical Keypad, gyroscopic **Quantum Plasma Core**, and the armored **SS-06 Gravitia** Black-Hole Singularity Vault.
+- **Camera Views (`POV`)**: Switch between `HUB` (full desk), `TABLE` (elevated switches view), and `SCREEN` (holograms close-up), with smooth desk enter/exit motion and unified Rimulib 1.3.4 launch cutscenes.
 
 ### Fullscreen SAT CAM
-Click **SAT CAM** on the console to look straight down from orbit:
-- Night vision (`NV`), scroll zoom, click-to-lock targeting, and blast radius preview.
-- Collapsible Left (`ARSENAL`) and Right (`TUNE / CTRL / WP`) sidebars so you can see the whole ground clearly.
+Click **SAT CAM** on the console for a live top-down or angled orbital camera:
+- Smooth inertial WASD panning (`Shift` turbo / `Ctrl` precision), 1:1 ground-plane drag panning with throw inertia, and zoom-to-cursor scroll controls.
+- Full render-distance terrain streaming at wide `0.6x` zoom, Night Vision (`NV`), click-to-lock targeting, live entity tracking, and real blast footprint previews.
+- Independently collapsible Left (`ARSENAL`) and Right (`TUNE / CTRL / WP`) HUD sidebars.
 
 ### Target Coordinate Cards
-- Right-click any block or mob up to **256 blocks** away (`Shift + Right-Click` to save your own position).
+- Right-click any block or entity up to **256 blocks** away (`Shift + Right-Click` to save your own position).
 - Right-click an Orbital Command Console with the card to upload the coordinates as a waypoint.
 
 ### Native Audio & Optional Mod Support
-- Uses official **The Shooting Star** and **Rimulib** sound effects only (no vanilla Minecraft button clicks).
-- Optional support for **Cinematic Interactions** (`cinematic`) for smooth in-world desk seating.
+- Uses official **The Shooting Star** and **Rimulib** sound effects only (no vanilla Minecraft click sounds).
+- Optional support for **Cinematic Interactions** (`cinematic`) on Forge 1.20.1 for smooth in-world desk seating.
 
 ---
 
 ## How to Use
 
 1. Craft and place the **Orbital Command Console**, then right-click it.
-2. Click the **Remote Dock** on the left side of the desk (or press **`INV`**) to insert a **Stellar Remote**.
-3. Pick a weapon on the **Left Screen**, click anywhere on the **Center Map** (or open **`SAT CAM`**) to set your target, and adjust sliders on the **Right Screen**.
-4. Flip the **Safety Interlock Lever** to `ARMED` and press **LAUNCH**.
-5. **Launching SS-06 Gravitia** (4 physical steps so it cannot be fired by accident):
+2. Click the **Remote Dock** on the left side of the desk (or press **`INV`**) to dock a **Stellar Remote**.
+3. Pick a weapon on the **Left Screen**, click anywhere on the **Center Map** (or open **`SAT CAM`**) to lock your target, and adjust sliders on the **Right Screen**.
+4. Flip the **Safety Interlock Lever** to `ARMED` and press **LAUNCH** (or hit **`Space`**).
+5. **Launching SS-06 Gravitia** (4 physical steps so it cannot be triggered by accident):
    1. Flip the **Safety Interlock Lever** to `ARMED`.
-   2. Click the **SS-06 Gravitia Vault** on the right wing to start the unlock sequence.
-   3. Click the **Quantum Plasma Core** on the left wing.
-   4. Click or scroll the **Main Jog Dial** in the center — the vault doors slide open and the Black-Hole Core rises for 12 seconds. Click the core once to fire.
+   2. Click the **SS-06 Gravitia Vault** on the right wing to start the Omega sequence.
+   3. Click the **Quantum Plasma Core** on the left wing to overcharge containment.
+   4. Click or scroll the **Main Jog Dial** in the center — the vault doors slide open, `SS-06 · Gravitia` is selected automatically, and the Black-Hole Core rises for 12 seconds. Click the core once (or press `Space`) to fire.
 
-**Quick Controls**: `V` or `POV` changes camera view · `Right-Click Drag` pans the map · `Scroll` zooms · `Esc` cancels or exits.
+**Quick Controls**: `Space` Launch · `V` or `POV` Switch Camera View · `WASD / Drag` Pan Map · `Scroll` Zoom · `Esc` Cancel / Exit.
 
 ---
 
@@ -67,11 +68,12 @@ Click **SAT CAM** on the console to look straight down from orbit:
 
 ## Requirements
 
-| Mod | Required | Version |
+| Mod | Required | Supported Versions |
 | :--- | :---: | :--- |
-| **Minecraft** | Yes | `1.20.1` (Forge) / `1.21.11` (Fabric) |
-| **Forge / Fabric Loader** | Yes | Forge `47.1+` / Fabric `0.18.1+` |
-| **Rimulib** (`rimulib`) | Yes | `1.3.1+` |
+| **Minecraft** | Yes | `1.20.1`, `1.21.1` (Forge & Fabric) · `1.21.11`, `26.3` (Fabric) |
+| **Mod Loader** | Yes | Forge `47.1+` / `52.1+` · Fabric Loader `0.16.10+` |
+| **Fabric API** | Fabric only | Matching your Minecraft version |
+| **Rimulib** (`rimulib`) | Yes | `1.3.4+` |
 | **The Shooting Star** (`shooting_star_demo`) | Yes | `1.6.1+` |
 | **Cinematic Interactions** (`cinematic`) | Optional | `0.18.30+` (Forge 1.20.1) |
 
@@ -89,7 +91,7 @@ Generated at `world/serverconfig/control_your_star-server.toml` (operators can a
 
 ## Credits
 
-- **The Shooting Star** & **Rimulib** — created by **[rimuru.dev](https://www.tiktok.com/@rimuru.dev)**. *Control Your Star* is an independent community addon and does not include any code or assets from *The Shooting Star* or *Rimulib*; both mods must be installed separately.
+- **The Shooting Star** & **Rimulib** — created by **[rimuru.dev](https://www.tiktok.com/@rimuru.dev)**. *Control Your Star* is an independent community addon and does not redistribute any code or assets from *The Shooting Star* or *Rimulib*; both mods must be installed separately.
 - **Cinematic Interactions** *(optional integration)* — created by **Southware**.
 
 ## License

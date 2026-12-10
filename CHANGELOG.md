@@ -1,6 +1,15 @@
 # Changelog
 
-## v1.1.0 — v2 Hard-Surface Visual Overhaul, Living Hardware & Omega Protocol (Forge 1.20.1)
+## v1.1.0 — Visual Overhaul, Rimulib 1.3.4, Multi-Version Support & SAT CAM Upgrade
+- **Multi-Version Support (6 Verified Builds + 4-in-1 Fabric Packager)**:
+  - Full support across **Forge 1.20.1 / 1.21.1** and **Fabric 1.20.1 / 1.21.1 / 1.21.11 / 26.3**, all live boot-verified with Rimulib `1.3.4` and The Shooting Star `1.6.1`.
+  - Added lossless 4-in-1 Fabric multi-version packager (`tools/package_fabric_multi.py`) deduplicating shared `assets/` into `control_your_star-1.1.0-fabric.jar` (~20 MB).
+- **Rimulib 1.3.4, Unified Cutscenes & Desk Controls**:
+  - Upgraded to **Rimulib 1.3.4+**, unified console launch cutscenes with native *The Shooting Star* and addon out-cameras (eliminating competing exit zooms and fadeout flicker), and prevented unintended handheld remote-raise poses across TSS & addon strikes.
+  - Added smooth lean-in/push-off desk entry & exit motion, animated launch-press and sky-watch operator poses, elevated `POV: TABLE` framing, `Space` launch hotkey, and auto-selection of `SS-06 · Gravitia` on Omega Vault interaction/unseal.
+- **SAT CAM Navigation & Full-Range Terrain**:
+  - Added inertial normalized WASD panning (`Shift` turbo / `Ctrl` precision), 1:1 ground-plane grab-drag with throw inertia, and smooth zoom-to-cursor controls.
+  - Fixed high-altitude chunk streaming (`SectionPos.y` pinned so zoom changes never drop `PlayerTicketTracker` loads), prioritized non-empty lit terrain compilation horizontally from the crosshair, and fixed first-tick entity speed spikes.
 - **Hard-Surface 3D Model v2 & True Forge Emissives**:
   - Rebuilt `orbital_console.json` (+ `_linked`, `_armed` variants) with `307` beveled, recessed, and layered elements, `0` Z-fighting, `23/23` exact Java-to-model alignment, and updated Blockbench source (`models_source/super_orbital_console.bbmodel`).
   - Added `38` true emissive glow overlay faces with `forge_data` (`block_light: 15`, `sky_light: 15`, `ambient_occlusion: false`) and `light_emission: 15` within a tight `2.06%` emissive area budget.
