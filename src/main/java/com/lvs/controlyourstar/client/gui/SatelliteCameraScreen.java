@@ -1801,8 +1801,8 @@ public class SatelliteCameraScreen extends Screen {
     }
 
     private void playSfx(net.minecraft.sounds.SoundEvent sound, float vol, float pitch) {
-        if (minecraft != null && sound != null) {
-            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, vol));
+        if (sound != null) {
+            com.lvs.controlyourstar.client.ClientTssAudio.playDeskSmart(consolePos, sound, vol, pitch);
         }
     }
 

@@ -106,4 +106,30 @@ class ConsoleHandRigTest {
                 "Hands must remain visible as they retract at start of EXIT glide");
         ConsoleHandRig.cancel();
     }
+
+    @Test
+    void walkUpApproachKeepsHandsHiddenUntilArrivalThenRaisesSmoothly() {
+        ConsoleHubLayout.ConsoleBasis basis = ConsoleHubLayout.computeBasis(BlockPos.ZERO, Direction.NORTH);
+        Vec3 farEye = basis.worldPoint(0.0, -4.5, 1.62);
+        Vec3 camLook = ConsoleHubLayout.seatedLookTarget(basis);
+
+        assertEquals(0.0f, ConsoleHandRig.computeEnterHandProgress(0.0f, true), 1.0e-4f);
+        assertEquals(0.0f, ConsoleHandRig.computeEnterHandProgress(0.55f, true), 1.0e-4f);
+        assertTrue(ConsoleHandRig.computeEnterHandProgress(0.80f, true) > 0.4f);
+        assertEquals(1.0f, ConsoleHandRig.computeEnterHandProgress(1.0f, true), 1.0e-4f);
+        assertEquals(0.5f, ConsoleHandRig.computeEnterHandProgress(0.5f, false), 1.0e-4f);
+
+        ConsoleHandRig.beginEnter(BlockPos.ZERO, true);
+        ConsoleHandRig.syncEnterProgress(BlockPos.ZERO, 0.35f, true);
+        ConsoleHandRig.HandPose walkPose = ConsoleHandRig.stepAndComputePose(
+                BlockPos.ZERO, basis, Vec3.ZERO, farEye, camLook, 66.0f, 16.0f / 9.0f);
+        assertEquals(null, walkPose, "Hands must stay hidden while walking up from far away (no stretched arms)");
+
+        ConsoleHandRig.syncEnterProgress(BlockPos.ZERO, 0.90f, true);
+        ConsoleHandRig.HandPose arrivedPose = ConsoleHandRig.stepAndComputePose(
+                BlockPos.ZERO, basis, Vec3.ZERO, ConsoleHubLayout.seatedEye(basis), camLook, 59.0f, 16.0f / 9.0f);
+        assertTrue(arrivedPose != null && arrivedPose.visibility() > 0.6f,
+                "Hands must raise smoothly onto the desk once walk-up arrives");
+        ConsoleHandRig.cancel();
+    }
 }
