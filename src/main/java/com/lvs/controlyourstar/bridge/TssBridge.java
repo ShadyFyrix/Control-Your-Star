@@ -49,10 +49,16 @@ public final class TssBridge {
 
     private static volatile boolean handlesResolved = false;
     private static MethodHandle castSkillHandle;
+    private static MethodHandle playerCooldownArrayHandle;
     private static MethodHandle abortAllStrikesHandle;
     private static MethodHandle stopAllTssHandle;
     private static MethodHandle findActiveStrikeHandle;
     private static Class<?> skillEnumClass;
+
+    // Optional zero-dependency reflection probes for third-party Rimulib addons
+    private static java.lang.reflect.Method solarFlareFlyingMethod;
+    private static java.lang.reflect.Field metalStarActiveMapField;
+    private static java.lang.reflect.Method saSpellRunningMethod;
 
     private static final Pattern NUMBER_TOKEN_PATTERN = Pattern.compile("\\d+");
 
@@ -447,6 +453,11 @@ public final class TssBridge {
         return isStrikeActiveFor(getSkill(skillIndex), playerUuid);
     }
 
+    public static boolean canTrackStrikeActive(int skillIndex) {
+        ensureHandles();
+        return canTrackStrikeActiveFor(getSkill(skillIndex));
+    }
+
     public static boolean warnWardsBeforeStrike(
             ServerLevel level,
             int skillIndex,
@@ -599,6 +610,24 @@ public final class TssBridge {
             NoBreakZoneTracker.registerZone(level, wx, wz, safeRadius, Math.max(800, estTicks + 600));
         }
 
+        long[] cdArr = null;
+        int globalSkillIdx = SkillApi.index(skill);
+        long gameTime = level.getGameTime();
+        long prevStamp = 0L;
+        boolean armedStampSentinel = false;
+        if (playerCooldownArrayHandle != null && globalSkillIdx >= 0) {
+            try {
+                cdArr = (long[]) playerCooldownArrayHandle.invokeExact(operator);
+                if (cdArr != null && globalSkillIdx < cdArr.length && cdArr[globalSkillIdx] <= gameTime) {
+                    prevStamp = cdArr[globalSkillIdx];
+                    cdArr[globalSkillIdx] = Long.MIN_VALUE;
+                    armedStampSentinel = true;
+                }
+            } catch (Throwable ignored) {
+                cdArr = null;
+            }
+        }
+
         RemoteCastContext.TargetOverride override = new RemoteCastContext.TargetOverride(wx, wy, wz, autoSurfaceY);
         try {
             RemoteCastContext.withRemoteTarget(override, () -> {
@@ -618,14 +647,29 @@ public final class TssBridge {
                 }
             });
         } catch (Throwable t) {
+            if (armedStampSentinel && cdArr != null && globalSkillIdx < cdArr.length && cdArr[globalSkillIdx] == Long.MIN_VALUE) {
+                cdArr[globalSkillIdx] = prevStamp;
+            }
             ControlYourStar.RIMU_MOD.log().warn("Remote orbital strike error for {} ({}) at ({}, {}, {}): {}",
                     operator.getGameProfile().getName(), skill.id(), targetX, targetY, targetZ, t.getMessage());
             LOGGER.error("Failed to fire remote orbital strike {} at ({}, {}, {})", skill.id(), targetX, targetY, targetZ, t);
             return FireResult.fail("message.control_your_star.cast_error");
         }
 
-        boolean launched = isStrikeActiveFor(skill, operator.getUUID())
-                || (!operator.isCreative() && SkillApi.cooldown(operator, skill) > 0);
+        boolean launched;
+        if (armedStampSentinel && cdArr != null && globalSkillIdx < cdArr.length) {
+            if (cdArr[globalSkillIdx] >= gameTime) {
+                launched = true;
+            } else {
+                if (cdArr[globalSkillIdx] == Long.MIN_VALUE) {
+                    cdArr[globalSkillIdx] = prevStamp;
+                }
+                launched = isStrikeActiveFor(skill, operator.getUUID());
+            }
+        } else {
+            launched = isStrikeActiveFor(skill, operator.getUUID())
+                    || (!operator.isCreative() && SkillApi.cooldown(operator, skill) > 0);
+        }
         if (!launched) {
             LOGGER.warn("Strike {} rejected for {} at ({}, {}, {})",
                     skill.id(), operator.getGameProfile().getName(), targetX, targetY, targetZ);
@@ -763,17 +807,67 @@ public final class TssBridge {
         return String.format(Locale.ROOT, "SS-%02d", Math.max(1, index + 1));
     }
 
+    private static boolean canTrackStrikeActiveFor(Skill skill) {
+        if (skill == null) {
+            return false;
+        }
+        if (findActiveStrikeHandle != null && skillEnumClass != null && skillEnumClass.isInstance(skill)) {
+            return true;
+        }
+        String id = skill.id();
+        if ("solar_flare".equals(id) && solarFlareFlyingMethod != null) {
+            return true;
+        }
+        if ("metal_star".equals(id) && metalStarActiveMapField != null) {
+            return true;
+        }
+        if (saSpellRunningMethod != null
+                && skill.getClass().getName().startsWith("dev.ss05.halley.")
+                && !"stellar_convergence".equals(id)) {
+            return true;
+        }
+        return false;
+    }
+
     private static boolean isStrikeActiveFor(Skill skill, UUID playerUuid) {
-        if (findActiveStrikeHandle == null || skillEnumClass == null || !skillEnumClass.isInstance(skill)) {
+        if (skill == null || playerUuid == null) {
             return false;
         }
-        try {
-            Object active = findActiveStrikeHandle.invoke(skill, playerUuid);
-            return active != null;
-        } catch (Throwable t) {
-            LOGGER.debug("Active strike check fallback", t);
-            return false;
+        if (findActiveStrikeHandle != null && skillEnumClass != null && skillEnumClass.isInstance(skill)) {
+            try {
+                Object active = findActiveStrikeHandle.invoke(skill, playerUuid);
+                return active != null;
+            } catch (Throwable t) {
+                LOGGER.debug("Active strike check fallback", t);
+                return false;
+            }
         }
+        String id = skill.id();
+        if ("solar_flare".equals(id) && solarFlareFlyingMethod != null) {
+            try {
+                return Boolean.TRUE.equals(solarFlareFlyingMethod.invoke(null, playerUuid));
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        if ("metal_star".equals(id) && metalStarActiveMapField != null) {
+            try {
+                Object map = metalStarActiveMapField.get(null);
+                return map instanceof java.util.Map<?, ?> m && m.containsKey(playerUuid);
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        if (saSpellRunningMethod != null
+                && skill.getClass().getName().startsWith("dev.ss05.halley.")
+                && !"stellar_convergence".equals(id)) {
+            try {
+                return Boolean.TRUE.equals(saSpellRunningMethod.invoke(null, skill, playerUuid));
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static void ensureHandles() {
@@ -786,7 +880,7 @@ public final class TssBridge {
             }
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             try {
-                Class<?> handlerClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.ll1i111l11");
+                Class<?> handlerClass = Class.forName("cyou.rimuru.shootingstardemo.il11ill1iil");
                 castSkillHandle = lookup.findStatic(
                         handlerClass,
                         "liiillli1l",
@@ -803,15 +897,15 @@ public final class TssBridge {
                         )
                 );
 
-                Class<?> managerClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.i11i1ii111");
+                Class<?> managerClass = Class.forName("cyou.rimuru.shootingstardemo.lii11i1li");
                 abortAllStrikesHandle = lookup.findStatic(
                         managerClass,
                         "liiillli1l",
                         MethodType.methodType(int.class)
                 );
 
-                skillEnumClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.liii1iii1");
-                Class<?> strikeBaseClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.lii11i1li");
+                skillEnumClass = Class.forName("cyou.rimuru.shootingstardemo.lllil1ili");
+                Class<?> strikeBaseClass = Class.forName("cyou.rimuru.shootingstardemo.i1llil1li");
                 findActiveStrikeHandle = lookup.findStatic(
                         managerClass,
                         "liiillli1l",
@@ -819,7 +913,44 @@ public final class TssBridge {
                 );
 
                 try {
-                    Class<?> commandClass = Class.forName("cyou.rimuru.shootingstardemo.mc1201.liilli11i1");
+                    playerCooldownArrayHandle = lookup.findStatic(
+                            handlerClass,
+                            "liiillli1l",
+                            MethodType.methodType(long[].class, ServerPlayer.class)
+                    );
+                } catch (Throwable t) {
+                    LOGGER.warn("TSS player cooldown array handle unavailable; falling back to active-strike probe", t);
+                }
+
+                for (String sfClass : new String[]{"dev.solarflare.Strikes", "dev.solarflare.mc1201.Strikes", "dev.solarflare.mc1211.Strikes"}) {
+                    try {
+                        Class<?> sfStrikes = Class.forName(sfClass);
+                        java.lang.reflect.Method m = sfStrikes.getDeclaredMethod("flying", UUID.class);
+                        m.setAccessible(true);
+                        solarFlareFlyingMethod = m;
+                        break;
+                    } catch (Throwable ignored) {
+                    }
+                }
+
+                try {
+                    Class<?> msMgr = Class.forName("dev.metalstar.StrikeManager");
+                    java.lang.reflect.Field f = msMgr.getDeclaredField("ACTIVE");
+                    f.setAccessible(true);
+                    metalStarActiveMapField = f;
+                } catch (Throwable ignored) {
+                }
+
+                try {
+                    Class<?> saSpell = Class.forName("dev.ss05.halley.compat.v1_6_1.Spell");
+                    java.lang.reflect.Method m = saSpell.getDeclaredMethod("running", Skill.class, UUID.class);
+                    m.setAccessible(true);
+                    saSpellRunningMethod = m;
+                } catch (Throwable ignored) {
+                }
+
+                try {
+                    Class<?> commandClass = Class.forName("cyou.rimuru.shootingstardemo.ll1i111l11");
                     stopAllTssHandle = lookup.findStatic(
                             commandClass,
                             "liiillli1l",
