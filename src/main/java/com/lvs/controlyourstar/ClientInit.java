@@ -75,7 +75,7 @@ public final class ClientInit {
     }
 
     private static void onRenderHand(RenderHandEvent event) {
-        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             event.setCanceled(true);
         }
     }
@@ -108,7 +108,7 @@ public final class ClientInit {
     }
 
     private static void onMovementInput(MovementInputUpdateEvent event) {
-        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             var input = event.getInput();
             input.forwardImpulse = 0.0f;
             input.leftImpulse = 0.0f;
