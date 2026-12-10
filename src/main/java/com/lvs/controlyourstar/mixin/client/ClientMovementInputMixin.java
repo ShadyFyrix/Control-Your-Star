@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientMovementInputMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void cys$freezeMovementDuringSatOrCutscene(boolean isSneaking, float sneakSpeed, CallbackInfo ci) {
-        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             Input self = (Input) (Object) this;
             self.forwardImpulse = 0.0f;
             self.leftImpulse = 0.0f;
