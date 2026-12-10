@@ -57,8 +57,8 @@ public final class ClientRimulibIntegration {
     public static void initEarlyClient() {
         // Touch FX_STAGE before ShaderWarmup runs so orbital_optics.fsh warms on startup
         FilmApi.enableKey();
-        FilmApi.holdInput(() -> ClientLaunchCutscene.isActive() || ClientSatelliteCamera.isActive());
-        FilmApi.hideHand(() -> ClientLaunchCutscene.isActive()
+        FilmApi.holdInput(() -> ClientLaunchCutscene.isBlockingControl() || ClientSatelliteCamera.isActive());
+        FilmApi.hideHand(() -> ClientLaunchCutscene.isBlockingControl()
                 || ClientSatelliteCamera.isActive()
                 || OrbitalConsoleScreen.isScreenOpen()
                 || OrbitalConsoleScreen.isExitGlideActive()

@@ -21,7 +21,7 @@ public abstract class ClientGameRendererMixin {
 
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
     private void cys$hideHandDuringSatOrCutscene(PoseStack poseStack, Camera camera, float partialTick, CallbackInfo ci) {
-        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isActive()) {
+        if (ClientSatelliteCamera.isActive() || ClientLaunchCutscene.isBlockingControl()) {
             ci.cancel();
         }
     }
