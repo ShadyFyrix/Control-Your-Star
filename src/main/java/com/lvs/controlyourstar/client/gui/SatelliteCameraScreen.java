@@ -1602,10 +1602,12 @@ public class SatelliteCameraScreen extends Screen {
 
             double dx = entity.getX() - entity.xOld;
             double dz = entity.getZ() - entity.zOld;
-            double stepSpeed = Math.hypot(dx, dz) * 20.0;
+            double stepSpeed = (entity.tickCount < 2 || Math.abs(dx) > 4.0 || Math.abs(dz) > 4.0)
+                    ? 0.0
+                    : Math.hypot(dx, dz) * 20.0;
             Vec3 dm = entity.getDeltaMovement();
             double velSpeed = Math.hypot(dm.x, dm.z) * 20.0;
-            float speedMs = (float) Math.max(stepSpeed, velSpeed);
+            float speedMs = (float) Math.min(80.0, Math.max(stepSpeed, velSpeed));
             boolean moving = speedMs > 0.35f;
 
             boolean isLocked = entity.getId() == lockedId;

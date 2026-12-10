@@ -4,11 +4,16 @@ import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -40,6 +45,10 @@ public abstract class LevelRendererPipMixin {
     @Shadow
     @Nullable
     private ViewArea viewArea;
+
+    @Shadow
+    @Nullable
+    private ClientLevel level;
 
     @Unique
     private final IdentityHashMap<ChunkRenderDispatcher.RenderChunk, Object> cys$infoCache = new IdentityHashMap<>();
@@ -97,16 +106,28 @@ public abstract class LevelRendererPipMixin {
         ChunkRenderDispatcher.RenderChunk[] chunks = this.viewArea.chunks;
         List<ChunkRenderDispatcher.RenderChunk> visible = this.cys$visibleScratch;
         visible.clear();
+        ClientLevel clientLevel = this.level;
         for (ChunkRenderDispatcher.RenderChunk chunk : chunks) {
-            if (chunk == null || chunk.getCompiledChunk().hasNoRenderableLayers()) {
+            if (chunk == null) {
                 continue;
+            }
+            // Keep dirty/uncompiled non-empty terrain sections in renderChunksInFrustum so
+            // LevelRenderer#compileChunks builds meshes for newly streamed SAT CAM terrain
+            // without starving the async compile queue on empty sky/air or unloaded sections.
+            ChunkRenderDispatcher.CompiledChunk compiled = chunk.getCompiledChunk();
+            boolean hasRenderable = !compiled.hasNoRenderableLayers();
+            if (!hasRenderable) {
+                boolean needsCompile = chunk.isDirty() || compiled == ChunkRenderDispatcher.CompiledChunk.UNCOMPILED;
+                if (!needsCompile || !cys$hasNonEmptyLitSection(clientLevel, chunk)) {
+                    continue;
+                }
             }
             AABB bb = chunk.getBoundingBox();
             if (bb != null && frustum.isVisible(bb)) {
                 visible.add(chunk);
             }
         }
-        visible.sort((a, b) -> Double.compare(cys$distSq(camPos, a.getBoundingBox()), cys$distSq(camPos, b.getBoundingBox())));
+        visible.sort((a, b) -> Double.compare(cys$horizontalPriority(camPos, a.getBoundingBox()), cys$horizontalPriority(camPos, b.getBoundingBox())));
 
         for (ChunkRenderDispatcher.RenderChunk chunk : visible) {
             Object info = cys$getOrCreateInfo(chunk);
@@ -117,11 +138,35 @@ public abstract class LevelRendererPipMixin {
     }
 
     @Unique
-    private static double cys$distSq(Vec3 camPos, AABB box) {
+    private static boolean cys$hasNonEmptyLitSection(@Nullable ClientLevel clientLevel, ChunkRenderDispatcher.RenderChunk chunk) {
+        if (clientLevel == null) {
+            return false;
+        }
+        BlockPos origin = chunk.getOrigin();
+        int secX = origin.getX() >> 4;
+        int secY = origin.getY() >> 4;
+        int secZ = origin.getZ() >> 4;
+        LevelChunk levelChunk = clientLevel.getChunkSource().getChunkNow(secX, secZ);
+        if (levelChunk == null || levelChunk.isEmpty()) {
+            return false;
+        }
+        int secIdx = levelChunk.getSectionIndexFromSectionY(secY);
+        if (secIdx < 0 || secIdx >= levelChunk.getSectionsCount()) {
+            return false;
+        }
+        LevelChunkSection section = levelChunk.getSection(secIdx);
+        if (section == null || section.hasOnlyAir()) {
+            return false;
+        }
+        return clientLevel.getLightEngine().lightOnInSection(SectionPos.of(secX, secY, secZ));
+    }
+
+    @Unique
+    private static double cys$horizontalPriority(Vec3 camPos, AABB box) {
         double cx = (box.minX + box.maxX) * 0.5 - camPos.x;
-        double cy = (box.minY + box.maxY) * 0.5 - camPos.y;
         double cz = (box.minZ + box.maxZ) * 0.5 - camPos.z;
-        return cx * cx + cy * cy + cz * cz;
+        double cy = (box.minY + box.maxY) * 0.5 - camPos.y;
+        return cx * cx + cz * cz + cy * cy * 0.04;
     }
 
     @Unique
