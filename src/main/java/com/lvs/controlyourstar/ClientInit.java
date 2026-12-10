@@ -112,7 +112,7 @@ public final class ClientInit {
 
     private static void onComputeFov(ViewportEvent.ComputeFov event) {
         if (ClientSatelliteCamera.isActive()) {
-            double fov = event.getFOV() / Math.max(0.55f, ClientSatelliteCamera.getZoom());
+            double fov = event.getFOV() / Math.max(0.55f, ClientSatelliteCamera.getRenderZoom((float) event.getPartialTick()));
             event.setFOV(Math.max(22.0, Math.min(92.0, fov)));
         }
     }
