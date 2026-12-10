@@ -52,8 +52,20 @@ public final class ClientSatelliteCamera {
     private static boolean obliqueMode = false;
     private static boolean nightVision = false;
     private static float zoom = 1.0f;
+    private static float prevZoom = 1.0f;
+    private static float targetZoom = 1.0f;
+    private static double targetCamY = 128.0;
     private static float pendingInitialZoom = 1.0f;
     private static int lockedEntityId = -1;
+
+    // Smooth pan velocity, inertial throw, and glide-to-target state
+    private static double velX = 0.0;
+    private static double velZ = 0.0;
+    private static boolean panInputActive = false;
+    private static boolean glideActive = false;
+    private static double glideTargetX = 0.0;
+    private static double glideTargetZ = 0.0;
+    private static final double GLIDE_MAX_DIST = 280.0;
 
     private static int syncCooldown = 0;
     private static int exitGraceTicks = 0;
@@ -127,6 +139,10 @@ public final class ClientSatelliteCamera {
 
     public static float getZoom() {
         return zoom;
+    }
+
+    public static float getRenderZoom(float partialTick) {
+        return Mth.lerp(Mth.clamp(partialTick, 0.0f, 1.0f), prevZoom, zoom);
     }
 
     public static double getCamX() {
@@ -204,13 +220,17 @@ public final class ClientSatelliteCamera {
         consolePos = pkt.consolePos();
         if (!wasActive) {
             camX = prevCamX = renderCamX = pkt.camX();
-            camY = prevCamY = renderCamY = pkt.camY();
+            camY = prevCamY = renderCamY = targetCamY = pkt.camY();
             camZ = prevCamZ = renderCamZ = pkt.camZ();
             yaw = prevYaw = targetYaw = 180.0f;
             pitch = prevPitch = obliqueMode ? 62.0f : 89.5f;
-            zoom = pendingInitialZoom;
+            zoom = prevZoom = targetZoom = pendingInitialZoom;
             pendingInitialZoom = 1.0f;
             lockedEntityId = pkt.lockedEntityId();
+            velX = 0.0;
+            velZ = 0.0;
+            panInputActive = false;
+            glideActive = false;
             exitGraceTicks = 0;
             hasProjectionMatrix = false;
             if (Math.abs(zoom - pkt.zoom()) > 0.01f) {
@@ -223,8 +243,9 @@ public final class ClientSatelliteCamera {
             // Smoothly accept server entity tracking position when locked
             if (pkt.lockedEntityId() >= 0) {
                 lockedEntityId = pkt.lockedEntityId();
+                glideActive = false;
                 camX = pkt.camX();
-                camY = Math.max(camY, pkt.camY());
+                camY = targetCamY = Math.max(camY, pkt.camY());
                 camZ = pkt.camZ();
             }
         }
@@ -319,6 +340,7 @@ public final class ClientSatelliteCamera {
         prevCamZ = camZ;
         prevYaw = yaw;
         prevPitch = pitch;
+        prevZoom = zoom;
 
         float targetPitch = obliqueMode ? 62.0f : 89.5f;
         pitch += (targetPitch - pitch) * 0.28f;
@@ -331,15 +353,69 @@ public final class ClientSatelliteCamera {
             yaw = targetYaw;
         }
 
+        // Smooth optical altitude & zoom damping
+        boolean moved = false;
+        double yDiff = targetCamY - camY;
+        if (Math.abs(yDiff) > 0.02) {
+            camY += yDiff * 0.34;
+            moved = true;
+        } else {
+            camY = targetCamY;
+        }
+        float zDiff = targetZoom - zoom;
+        if (Math.abs(zDiff) > 0.002f) {
+            zoom += zDiff * 0.34f;
+            moved = true;
+        } else {
+            zoom = targetZoom;
+        }
+
         if (lockedEntityId >= 0) {
+            glideActive = false;
+            velX = 0.0;
+            velZ = 0.0;
             Entity tracked = mc.level.getEntity(lockedEntityId);
             if (tracked != null && tracked.isAlive() && !tracked.isRemoved()) {
                 camX = Mth.lerp(0.45, camX, tracked.getX());
                 camZ = Mth.lerp(0.45, camZ, tracked.getZ());
+                targetCamY = Math.max(targetCamY, tracked.getY() + 14.0);
                 camY = Math.max(camY, tracked.getY() + 14.0);
             } else {
                 lockedEntityId = -1;
             }
+        } else if (glideActive) {
+            double gx = glideTargetX - camX;
+            double gz = glideTargetZ - camZ;
+            double distSq = gx * gx + gz * gz;
+            if (distSq < 0.04) {
+                camX = glideTargetX;
+                camZ = glideTargetZ;
+                glideActive = false;
+            } else {
+                camX += gx * 0.30;
+                camZ += gz * 0.30;
+            }
+            moved = true;
+        } else {
+            // Apply smooth velocity + inertial glide decay
+            if (Math.abs(velX) > 0.004 || Math.abs(velZ) > 0.004) {
+                camX += velX;
+                camZ += velZ;
+                moved = true;
+                if (!panInputActive) {
+                    velX *= 0.72;
+                    velZ *= 0.72;
+                }
+            } else {
+                velX = 0.0;
+                velZ = 0.0;
+            }
+        }
+        panInputActive = false;
+
+        if (moved) {
+            clampLocalAltitude();
+            pushMovePacketThrottled();
         }
 
         if (syncCooldown > 0) {
@@ -347,25 +423,168 @@ public final class ClientSatelliteCamera {
         }
     }
 
+    /**
+     * Smoothly accelerates horizontal orbital pan from normalized keyboard axes with inertia.
+     */
+    public static void acceleratePan(double rightAxis, double upAxis, double maxSpeed) {
+        if (!active) {
+            return;
+        }
+        double mag = Math.hypot(rightAxis, upAxis);
+        if (mag < 1.0e-4) {
+            return;
+        }
+        lockedEntityId = -1;
+        glideActive = false;
+        panInputActive = true;
+        double nr = rightAxis / mag;
+        double nu = upAxis / mag;
+        double desiredVx = (nr * screenRightX + nu * screenUpX) * maxSpeed;
+        double desiredVz = (nr * screenRightZ + nu * screenUpZ) * maxSpeed;
+        velX = Mth.lerp(0.38, velX, desiredVx);
+        velZ = Mth.lerp(0.38, velZ, desiredVz);
+    }
+
+    /**
+     * Directly translates the camera on the horizontal plane by a world-space delta (used by 1:1
+     * ground-plane grab-and-drag) and records clamped release velocity for smooth throw inertia.
+     */
+    public static void applyWorldDragDelta(double worldDx, double worldDz) {
+        if (!active) {
+            return;
+        }
+        lockedEntityId = -1;
+        glideActive = false;
+        panInputActive = true;
+        camX += worldDx;
+        camZ += worldDz;
+        double speed = Math.hypot(worldDx, worldDz);
+        double maxThrow = 14.0;
+        double vx = speed > maxThrow ? (worldDx / speed) * maxThrow : worldDx;
+        double vz = speed > maxThrow ? (worldDz / speed) * maxThrow : worldDz;
+        velX = Mth.lerp(0.55, velX, vx * 0.65);
+        velZ = Mth.lerp(0.55, velZ, vz * 0.65);
+        clampLocalAltitude();
+        pushMovePacketThrottled();
+    }
+
     public static void panScreen(double rightAmount, double upAmount) {
         if (!active) {
             return;
         }
         lockedEntityId = -1;
-        camX += rightAmount * screenRightX + upAmount * screenUpX;
-        camZ += rightAmount * screenRightZ + upAmount * screenUpZ;
-        clampLocalAltitude();
-        pushMovePacketThrottled();
+        glideActive = false;
+        double dx = rightAmount * screenRightX + upAmount * screenUpX;
+        double dz = rightAmount * screenRightZ + upAmount * screenUpZ;
+        applyWorldDragDelta(dx, dz);
     }
 
     public static void adjustAltitude(double deltaY, float zoomDelta) {
         if (!active) {
             return;
         }
-        camY += deltaY;
-        zoom = Mth.clamp(zoom + zoomDelta, 0.55f, 3.0f);
-        clampLocalAltitude();
+        targetCamY += deltaY;
+        targetZoom = Mth.clamp(targetZoom + zoomDelta, 0.55f, 3.0f);
+        clampTargetAltitude();
         pushMovePacketThrottled();
+    }
+
+    /**
+     * Smoothly zooms altitude/FOV and pulls the orbital focus toward the hovered ground coordinate
+     * when zooming in so points under the cursor stay anchored on screen.
+     */
+    public static void adjustAltitudeTowardCursor(
+            double deltaY,
+            float zoomDelta,
+            double mouseX,
+            double mouseY,
+            int guiW,
+            int guiH,
+            double referencePlaneY
+    ) {
+        if (!active) {
+            return;
+        }
+        float oldTargetZoom = targetZoom;
+        double oldTargetY = targetCamY;
+        targetCamY += deltaY;
+        targetZoom = Mth.clamp(targetZoom + zoomDelta, 0.55f, 3.0f);
+        clampTargetAltitude();
+
+        if (deltaY < 0.0 && lockedEntityId < 0) {
+            Vec3 hoverGround = pickGroundPointAtScreen(mouseX, mouseY, guiW, guiH, referencePlaneY);
+            if (hoverGround != null) {
+                double distSq = (hoverGround.x - camX) * (hoverGround.x - camX)
+                        + (hoverGround.z - camZ) * (hoverGround.z - camZ);
+                if (distSq > 0.25 && distSq < 260.0 * 260.0) {
+                    double zoomRatio = (targetZoom - oldTargetZoom) / Math.max(0.55, targetZoom);
+                    double altRatio = (oldTargetY - targetCamY) / Math.max(24.0, oldTargetY - referencePlaneY);
+                    double pull = Mth.clamp(Math.max(zoomRatio, altRatio) * 0.72, 0.0, 0.32);
+                    if (pull > 0.005) {
+                        glideActive = false;
+                        velX = 0.0;
+                        velZ = 0.0;
+                        camX = Mth.lerp(pull, camX, hoverGround.x);
+                        camZ = Mth.lerp(pull, camZ, hoverGround.z);
+                    }
+                }
+            }
+        }
+        pushMovePacketThrottled();
+    }
+
+    /**
+     * Intersects a screen-space cursor ray against a horizontal world plane at {@code planeY} for
+     * accurate 1:1 grab-and-drag map panning and zoom-to-cursor anchoring.
+     */
+    public static Vec3 pickGroundPointAtScreen(double mouseX, double mouseY, int guiW, int guiH, double planeY) {
+        if (!hasProjectionMatrix || guiW <= 0 || guiH <= 0) {
+            return null;
+        }
+        float ndcX = (float) ((mouseX / guiW) * 2.0 - 1.0);
+        float ndcY = (float) (1.0 - (mouseY / guiH) * 2.0);
+        Vector4f nearWorld = new Vector4f(ndcX, ndcY, -1.0f, 1.0f).mul(INV_VIEW_PROJ_MATRIX);
+        Vector4f farWorld = new Vector4f(ndcX, ndcY, 1.0f, 1.0f).mul(INV_VIEW_PROJ_MATRIX);
+        if (Math.abs(nearWorld.w) < 1.0e-5f || Math.abs(farWorld.w) < 1.0e-5f) {
+            return null;
+        }
+        nearWorld.div(nearWorld.w);
+        farWorld.div(farWorld.w);
+        double dx = farWorld.x - nearWorld.x;
+        double dy = farWorld.y - nearWorld.y;
+        double dz = farWorld.z - nearWorld.z;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1.0e-5 || Math.abs(dy / len) < 0.06) {
+            return null;
+        }
+        double dirX = dx / len;
+        double dirY = dy / len;
+        double dirZ = dz / len;
+        double t = (planeY - renderCamY) / dirY;
+        if (t <= 0.0 || t > 640.0) {
+            return null;
+        }
+        return new Vec3(renderCamX + dirX * t, planeY, renderCamZ + dirZ * t);
+    }
+
+    /**
+     * Pure pan speed calculation helper (unit-tested): scales cleanly with altitude, optical zoom,
+     * Shift turbo sprint, and Ctrl precision crawl.
+     */
+    public static double computePanSpeed(double altitudeAboveTarget, float currentZoom, boolean turbo, boolean precision) {
+        double altScale = Math.max(0.55, Math.abs(altitudeAboveTarget) / 42.0);
+        double base = 1.65 * altScale / Math.max(0.55, currentZoom);
+        if (turbo && !precision) {
+            return base * 2.8;
+        }
+        if (precision && !turbo) {
+            return base * 0.35;
+        }
+        return base;
+    }
+
+    public static boolean shouldSmoothGlide(double distanceBlocks) {
+        return distanceBlocks > 0.25 && distanceBlocks < GLIDE_MAX_DIST;
     }
 
     public static void lockEntity(int entityId) {
@@ -373,12 +592,16 @@ public final class ClientSatelliteCamera {
             return;
         }
         lockedEntityId = entityId;
+        glideActive = false;
+        velX = 0.0;
+        velZ = 0.0;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && entityId >= 0) {
             Entity e = mc.level.getEntity(entityId);
             if (e != null) {
                 camX = e.getX();
                 camZ = e.getZ();
+                targetCamY = Math.max(targetCamY, e.getY() + 14.0);
                 camY = Math.max(camY, e.getY() + 14.0);
             }
         }
@@ -397,12 +620,36 @@ public final class ClientSatelliteCamera {
             return;
         }
         lockedEntityId = -1;
-        camX = x;
-        camZ = z;
-        pushMovePacketImmediate();
+        velX = 0.0;
+        velZ = 0.0;
+        double dist = Math.hypot(x - camX, z - camZ);
+        if (shouldSmoothGlide(dist)) {
+            glideTargetX = x;
+            glideTargetZ = z;
+            glideActive = true;
+            pushMovePacketThrottled();
+        } else {
+            glideActive = false;
+            camX = x;
+            camZ = z;
+            pushMovePacketImmediate();
+        }
+    }
+
+    private static void clampTargetAltitude() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) {
+            int surfY = SatCamPipRenderer.resolveSafeCameraSurfaceY(camX, camZ, mc.level.getMinY());
+            double minY = Math.max(mc.level.getMinY() + 20.0, surfY + 20.0);
+            double maxY = Math.max(minY, Math.min(mc.level.getMaxY() + 49.0, SatCamPipRenderer.MAX_SAFE_CAM_Y));
+            targetCamY = Mth.clamp(targetCamY, minY, maxY);
+        } else {
+            targetCamY = Mth.clamp(targetCamY, -48.0, SatCamPipRenderer.MAX_SAFE_CAM_Y);
+        }
     }
 
     private static void clampLocalAltitude() {
+        clampTargetAltitude();
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
             int surfY = SatCamPipRenderer.resolveSafeCameraSurfaceY(camX, camZ, mc.level.getMinY());
@@ -417,7 +664,7 @@ public final class ClientSatelliteCamera {
     private static void pushMovePacketThrottled() {
         if (syncCooldown <= 0) {
             pushMovePacketImmediate();
-            syncCooldown = 5;
+            syncCooldown = 2;
         }
     }
 

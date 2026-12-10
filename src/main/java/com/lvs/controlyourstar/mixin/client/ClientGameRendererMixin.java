@@ -30,7 +30,7 @@ public abstract class ClientGameRendererMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void cys$applySatCamFov(Camera camera, float partialTick, boolean useFovSetting, CallbackInfoReturnable<Float> cir) {
         if (ClientSatelliteCamera.isActive()) {
-            float fov = cir.getReturnValueF() / Math.max(0.55f, ClientSatelliteCamera.getZoom());
+            float fov = cir.getReturnValueF() / Math.max(0.55f, ClientSatelliteCamera.getRenderZoom(partialTick));
             cir.setReturnValue(Math.max(22.0f, Math.min(92.0f, fov)));
         }
     }

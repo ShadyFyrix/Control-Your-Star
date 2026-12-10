@@ -140,8 +140,8 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
     private static volatile boolean hasProjectionMatrix = false;
 
     // Native Rimulib camera stage intro (walk-up + settle), outro exit glide, cursor-steered POV & launch kick
-    private static final float INTRO_GLIDE_MS = 520.0f;
-    private static final float EXIT_GLIDE_MS = 420.0f;
+    private static final float INTRO_GLIDE_MS = 540.0f;
+    private static final float EXIT_GLIDE_MS = 460.0f;
     private static final long SEAMLESS_RETURN_TIMEOUT_MS = 1400L;
     private static Vec3 stageStartEye = null;
     private static Vec3 stageStartLook = null;
@@ -422,6 +422,32 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
     }
 
+    public static float easeOutCubic01(float x) {
+        float inv = 1.0f - Mth.clamp(x, 0.0f, 1.0f);
+        return 1.0f - inv * inv * inv;
+    }
+
+    /**
+     * Weighted station-entry curve: responsive initial step-in with a soft, damped settle into the
+     * seated posture so the camera feels physically grounded rather than gliding linearly.
+     */
+    public static float computeEnterPosEase(float rawT) {
+        float t = Mth.clamp(rawT, 0.0f, 1.0f);
+        return 0.40f * smootherStep01(t) + 0.60f * easeOutCubic01(t);
+    }
+
+    /**
+     * Subtle vertical posture settle dip during the final 32% of station arrival as both hands
+     * rise onto the physical console deck.
+     */
+    public static double computeEnterSettleDip(float rawT) {
+        if (rawT <= 0.68f || rawT >= 1.0f) {
+            return 0.0;
+        }
+        float u = (rawT - 0.68f) / 0.32f;
+        return -Math.sin(u * Math.PI) * 0.022;
+    }
+
     /**
      * Native Rimulib camera stage callback registered on {@code ClientHooks.stage}.
      * Delivers Cinematic Interactions-style enter & exit glides, cursor head-tracking with subtle roll,
@@ -455,15 +481,18 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                     cancelExitGlide();
                     return null;
                 }
-                float ease = smootherStep01(rawT);
+                // Crisp step-back release on position while gaze trails slightly off the console
+                float posEase = easeOutCubic01(rawT);
+                float lookEase = smootherStep01(rawT);
                 Vec3 endEye = mc.player.getEyePosition(partialTick);
                 Vec3 endLook = endEye.add(mc.player.getViewVector(partialTick).scale(2.4));
                 float endFov = mc.options.fov().get().floatValue();
-                double arcLift = Math.sin(ease * Math.PI) * 0.045;
-                Vec3 curEye = exitStartEye.lerp(endEye, ease).add(0.0, arcLift, 0.0);
-                Vec3 curLook = exitStartLook.lerp(endLook, ease);
-                float curFov = Mth.lerp(ease, exitStartFov, endFov);
-                float curRoll = Mth.lerp(ease, exitStartRoll, 0.0f);
+                double arcLift = Math.sin(posEase * Math.PI) * 0.055;
+                Vec3 curEye = exitStartEye.lerp(endEye, posEase).add(0.0, arcLift, 0.0);
+                Vec3 curLook = exitStartLook.lerp(endLook, lookEase);
+                float fovExhale = (float) (Math.sin(posEase * Math.PI) * 1.4);
+                float curFov = Mth.lerp(posEase, exitStartFov, endFov) + fovExhale;
+                float curRoll = Mth.lerp(posEase, exitStartRoll, 0.0f);
                 lastStagedEye = curEye;
                 lastStagedLook = curLook;
                 lastStagedFov = curFov;
@@ -532,9 +561,11 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
 
         long nowMs = System.currentTimeMillis();
         float introRaw = Mth.clamp((nowMs - stageOpenMs) / Math.max(1.0f, currentIntroDurationMs), 0.0f, 1.0f);
-        float introEase = smootherStep01(introRaw);
+        float introEase = computeEnterPosEase(introRaw);
+        float introLookEase = easeOutCubic01(Mth.clamp(introRaw * 1.28f, 0.0f, 1.0f));
         ConsoleHandRig.syncEnterProgress(pos, introRaw, introWalkUpActive);
-        double introArcLift = introWalkUpActive ? 0.0 : (Math.sin(introEase * Math.PI) * 0.072 * (1.0 - introEase * 0.45));
+        double introArcLift = introWalkUpActive ? 0.0 : (Math.sin(introEase * Math.PI) * 0.068 * (1.0 - introEase * 0.45));
+        double introSettleDip = computeEnterSettleDip(introRaw);
 
         // Smooth quintic blend between POV presets (zero hover/armed zoom)
         float rawBlend = Mth.clamp((nowMs - povSwitchAtMs) / 380.0f, 0.0f, 1.0f);
@@ -586,7 +617,7 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
         Vec3 targetEye = baseEye
                 .add(b.rightVec().scale(parallaxX * eyePanX + reachLeanU))
                 .add(b.forwardVec().scale(wingCurveBack + camBreathV + reachLeanV))
-                .add(0.0, -parallaxY * eyePanY + introArcLift + camBreathY - kick, 0.0);
+                .add(0.0, -parallaxY * eyePanY + introArcLift + introSettleDip + camBreathY - kick, 0.0);
         Vec3 targetLook = baseLook
                 .add(b.rightVec().scale(parallaxX * lookPanX + reachLeanU * 0.5))
                 .add(b.forwardVec().scale(wingCurveBack * 1.45))
@@ -620,17 +651,18 @@ public class OrbitalConsoleScreen extends AbstractContainerScreen<OrbitalConsole
                 SoundEvent stepSound = mc.level.getBlockState(belowPos).getSoundType().getStepSound();
                 ClientTssAudio.playFootstep(curEye.add(0.0, -1.4, 0.0), stepSound, 0.32f, 0.96f + (stepIdx % 2) * 0.08f);
             }
-            float lookEase = smootherStep01(Mth.clamp(introRaw * 1.22f, 0.0f, 1.0f));
-            curLook = stageStartLook.lerp(targetLook, lookEase).add(0.0, bobY * 0.45, 0.0);
+            float lookEase = easeOutCubic01(Mth.clamp(introRaw * 1.28f, 0.0f, 1.0f));
+            curLook = stageStartLook.lerp(targetLook, lookEase).add(0.0, bobY * 0.45 + introSettleDip * 0.4, 0.0);
         } else {
             if (introRaw >= 1.0f) {
                 introWalkUpActive = false;
             }
             curEye = stageStartEye.lerp(targetEye, introEase);
-            curLook = stageStartLook.lerp(targetLook, introEase);
+            curLook = stageStartLook.lerp(targetLook, introLookEase);
         }
-        float curFov = Mth.lerp(introEase, stageStartFov, presetFov);
-        float introRoll = introWalkUpActive ? walkRoll : (float) (Math.sin(introEase * Math.PI) * -1.15);
+        float enterFovBreath = (float) (Math.sin(introEase * Math.PI) * 1.8);
+        float curFov = Mth.lerp(introEase, stageStartFov, presetFov) + enterFovBreath;
+        float introRoll = introWalkUpActive ? walkRoll : (float) (Math.sin(introEase * Math.PI) * -1.45);
         float curRoll = parallaxX * -0.85f * introEase + introRoll;
         lastStagedEye = curEye;
         lastStagedLook = curLook;

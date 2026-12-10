@@ -1,5 +1,6 @@
 package com.lvs.controlyourstar;
 
+import com.lvs.controlyourstar.client.gui.OrbitalConsoleScreen;
 import com.lvs.controlyourstar.client.render.ConsoleMotion;
 import org.junit.jupiter.api.Test;
 
@@ -56,5 +57,17 @@ class ConsoleMotionTest {
             double n = ConsoleMotion.smoothNoise(t);
             assertTrue(n >= -1.0 && n <= 1.0, "smoothNoise out of range: " + n);
         }
+    }
+
+    @Test
+    void consoleEnterAndSettleCurvesAreBoundedAndSmooth() {
+        assertEquals(0.0f, OrbitalConsoleScreen.computeEnterPosEase(0.0f), 1.0e-5f);
+        assertEquals(1.0f, OrbitalConsoleScreen.computeEnterPosEase(1.0f), 1.0e-5f);
+        assertTrue(OrbitalConsoleScreen.computeEnterPosEase(0.5f) > 0.5f);
+
+        assertEquals(0.0, OrbitalConsoleScreen.computeEnterSettleDip(0.0f), 1.0e-5);
+        assertEquals(0.0, OrbitalConsoleScreen.computeEnterSettleDip(0.60f), 1.0e-5);
+        assertTrue(OrbitalConsoleScreen.computeEnterSettleDip(0.84f) < -0.015);
+        assertEquals(0.0, OrbitalConsoleScreen.computeEnterSettleDip(1.0f), 1.0e-5);
     }
 }

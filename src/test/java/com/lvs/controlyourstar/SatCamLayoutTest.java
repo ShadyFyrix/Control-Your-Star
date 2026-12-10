@@ -1,11 +1,13 @@
 package com.lvs.controlyourstar;
 
+import com.lvs.controlyourstar.client.camera.ClientSatelliteCamera;
 import com.lvs.controlyourstar.client.gui.SatelliteCameraScreen;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SatCamLayoutTest {
@@ -51,5 +53,21 @@ class SatCamLayoutTest {
                 assertTrue(Math.abs(ys[i] - ys[j]) >= tagH, "Tags overlap vertically: " + ys[i] + " vs " + ys[j]);
             }
         }
+    }
+
+    @Test
+    void satCamPanSpeedScalesWithZoomTurboAndPrecision() {
+        double normal = ClientSatelliteCamera.computePanSpeed(64.0, 1.0f, false, false);
+        double turbo = ClientSatelliteCamera.computePanSpeed(64.0, 1.0f, true, false);
+        double precision = ClientSatelliteCamera.computePanSpeed(64.0, 1.0f, false, true);
+        double zoomedIn = ClientSatelliteCamera.computePanSpeed(64.0, 2.5f, false, false);
+
+        assertTrue(turbo > normal * 2.5, "Shift turbo should significantly speed up pan");
+        assertTrue(precision < normal * 0.45, "Ctrl precision should slow down pan");
+        assertTrue(zoomedIn < normal, "Zooming in should tighten pan speed");
+
+        assertTrue(ClientSatelliteCamera.shouldSmoothGlide(45.0));
+        assertFalse(ClientSatelliteCamera.shouldSmoothGlide(0.05));
+        assertFalse(ClientSatelliteCamera.shouldSmoothGlide(350.0));
     }
 }
