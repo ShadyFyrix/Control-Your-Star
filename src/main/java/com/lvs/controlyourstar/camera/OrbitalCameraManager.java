@@ -121,7 +121,7 @@ public final class OrbitalCameraManager {
                 SectionPos.blockToSectionCoord(Mth.floor(clamped[0])),
                 SectionPos.blockToSectionCoord(Mth.floor(clamped[2]))
         );
-        cache.addRegionTicket(VIEW_TICKET, viewChunk, 1, viewChunk);
+        cache.addRegionTicket(VIEW_TICKET, viewChunk, 3, viewChunk);
 
         SatelliteSession session = new SatelliteSession(
                 player.getUUID(),
@@ -184,7 +184,7 @@ public final class OrbitalCameraManager {
         );
         if (!newViewChunk.equals(session.lastViewChunk)) {
             session.lastViewChunk = newViewChunk;
-            level.getChunkSource().addRegionTicket(VIEW_TICKET, newViewChunk, 1, newViewChunk);
+            level.getChunkSource().addRegionTicket(VIEW_TICKET, newViewChunk, 3, newViewChunk);
             level.getChunkSource().chunkMap.move(player);
         }
     }
@@ -275,7 +275,7 @@ public final class OrbitalCameraManager {
                         SectionPos.blockToSectionCoord(Mth.floor(session.camZ))
                 );
                 session.lastViewChunk = viewChunk;
-                level.getChunkSource().addRegionTicket(VIEW_TICKET, viewChunk, 1, viewChunk);
+                level.getChunkSource().addRegionTicket(VIEW_TICKET, viewChunk, 3, viewChunk);
                 level.getChunkSource().chunkMap.move(player);
             }
 
@@ -305,7 +305,7 @@ public final class OrbitalCameraManager {
             if (session != null && sp.serverLevel().dimension().equals(session.dimension)) {
                 return SectionPos.of(
                         SectionPos.blockToSectionCoord(Mth.floor(session.camX)),
-                        SectionPos.blockToSectionCoord(Mth.floor(session.camY)),
+                        4,
                         SectionPos.blockToSectionCoord(Mth.floor(session.camZ))
                 );
             }
