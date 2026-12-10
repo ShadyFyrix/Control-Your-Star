@@ -41,6 +41,15 @@ public abstract class RimulibCutsceneMixin {
         }
     }
 
+    @Inject(method = "weight", at = @At("RETURN"), cancellable = true, remap = false)
+    private void cys$unifyCutsceneExitWeight(float partial, CallbackInfoReturnable<Float> cir) {
+        Cutscene self = (Cutscene) (Object) this;
+        float adjusted = ClientLaunchCutscene.overrideCutsceneWeight(self, partial, cir.getReturnValueF());
+        if (adjusted != cir.getReturnValueF()) {
+            cir.setReturnValue(adjusted);
+        }
+    }
+
     @Inject(method = "pose", at = @At("HEAD"), cancellable = true, remap = false)
     private void cys$avoidBlendingFromSkippedShot(float partial, CallbackInfoReturnable<CameraPose> cir) {
         Cutscene self = (Cutscene) (Object) this;

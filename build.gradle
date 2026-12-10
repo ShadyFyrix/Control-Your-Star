@@ -63,8 +63,8 @@ dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
-    // Rimulib unobfuscated skill APIs
-    compileOnly files('libs/rimulib-1.3.1-forge.jar')
+    // Rimulib 1.3.4 unobfuscated skill, cinematic & SoundApi library
+    compileOnly files('libs/rimulib-1.3.4-forge.jar')
     // The Shooting Star Demo jar for Mixin AP target/descriptor verification (not imported directly in Java)
     compileOnly files('libs/the-shooting-star-demo-1.6.1-forge.jar')
     // Cinematic Interactions Addon API (deobfuscated via flatDir for Mojang-mapped compile)

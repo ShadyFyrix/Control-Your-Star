@@ -20,6 +20,7 @@ import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -42,6 +43,7 @@ public final class ClientInit {
         MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderHand);
         MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderPlayerPre);
         MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderOverlayPre);
+        MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderBlockHighlight);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ClientInit::onComputeFov);
         MinecraftForge.EVENT_BUS.addListener(ClientInit::onMovementInput);
         MinecraftForge.EVENT_BUS.addListener(ClientInit::onRenderLevelStage);
@@ -83,13 +85,27 @@ public final class ClientInit {
     private static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && event.getEntity() == mc.player
-                && (OrbitalConsoleScreen.isScreenOpen() || OrbitalConsoleScreen.isExitGlideActive())) {
+                && (OrbitalConsoleScreen.isScreenOpen()
+                || OrbitalConsoleScreen.isExitGlideActive()
+                || OrbitalConsoleScreen.isSeamlessReturnPending())) {
+            event.setCanceled(true);
+        }
+    }
+
+    private static void onRenderBlockHighlight(RenderHighlightEvent.Block event) {
+        if (OrbitalConsoleScreen.isScreenOpen()
+                || OrbitalConsoleScreen.isExitGlideActive()
+                || OrbitalConsoleScreen.isSeamlessReturnPending()
+                || ClientLaunchCutscene.isActive()
+                || ClientSatelliteCamera.isActive()) {
             event.setCanceled(true);
         }
     }
 
     private static void onRenderOverlayPre(RenderGuiOverlayEvent.Pre event) {
-        if (ClientSatelliteCamera.isActive() || OrbitalConsoleScreen.isScreenOpen()) {
+        if (ClientSatelliteCamera.isActive()
+                || OrbitalConsoleScreen.isScreenOpen()
+                || OrbitalConsoleScreen.isSeamlessReturnPending()) {
             event.setCanceled(true);
         }
     }
